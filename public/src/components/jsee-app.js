@@ -1,8 +1,34 @@
 import './jsee-character.js'
+import './jsee-records.js'
+import './jsee-tabs.js'
 import {GamV20Editor} from '../lib/GamV20Editor.js'
 import {clearSave, loadSave, prefs, storeSave} from '../lib/storage.js'
 
 const PERSIST_DELAY_MS = 400
+
+const VARIABLES_TABLE = {
+    kind: 'variables',
+    columns: [
+        {field: 'name', label: 'Name', type: 'text', maxlength: 32, cssClass: 'variable-name', transform: name => name.trim().toUpperCase()},
+        {field: 'value', label: 'Value', type: 'number', cssClass: 'long-input'},
+    ],
+    defaults: () => ({name: 'NEW_VARIABLE', value: 0}),
+    filter: 'name',
+}
+
+const JOURNAL_SECTIONS = {0: 'User note', 1: 'Quest', 2: 'Completed quest', 4: 'Information'}
+
+const JOURNAL_TABLE = {
+    kind: 'journal',
+    columns: [
+        {field: 'text', label: 'String Ref', type: 'number', cssClass: 'long-input'},
+        {field: 'chapter', label: 'Chapter', type: 'number', cssClass: 'short-input'},
+        {field: 'time', label: 'Game Time (s)', type: 'number', cssClass: 'long-input'},
+        {field: 'section', label: 'Section', type: 'select', options: JOURNAL_SECTIONS},
+    ],
+    defaults: () => ({section: 4}),
+    note: 'The text of an entry lives in the game\u2019s dialog.tlk; the save only keeps its reference number.',
+}
 
 const windowControls = `
     <div class="title-bar-controls">
@@ -50,6 +76,20 @@ export class JseeApp extends HTMLElement {
                                 <div class="document-body sunken"><jsee-character></jsee-character></div>
                             </div>
                         </div>
+                        <div data-ref="game" class="window inner-window" hidden>
+                            <div class="title-bar">
+                                <div class="title-bar-text"><span class="logo"></span> Game</div>
+                                ${windowControls}
+                            </div>
+                            <div class="window-body">
+                                <div class="document-body game-body sunken">
+                                    <jsee-tabs class="game-tabs">
+                                        <section data-label="Global Variables"><jsee-records data-ref="variables"></jsee-records></section>
+                                        <section data-label="Journal"><jsee-records data-ref="journal"></jsee-records></section>
+                                    </jsee-tabs>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="status-bar">
@@ -61,6 +101,9 @@ export class JseeApp extends HTMLElement {
         }
         this.#refs.character = this.querySelector('jsee-character')
         this.#refs.version.textContent = this.getAttribute('version') ?? ''
+        this.#refs.variables.config = VARIABLES_TABLE
+        this.#refs.journal.config = JOURNAL_TABLE
+        this.querySelector('.game-tabs').active = prefs.getInt('gameTab')
 
         this.#refs.open.addEventListener('click', () => this.#refs.fileInput.click())
         this.#refs.fileInput.addEventListener('change', event => {
@@ -72,7 +115,9 @@ export class JseeApp extends HTMLElement {
         })
         this.#refs.save.addEventListener('click', () => this.save())
         this.addEventListener('fieldchange', () => this.#persistSoon())
-        this.addEventListener('tabchange', event => prefs.set('activeTab', event.detail.index))
+        this.addEventListener('tabchange', event => {
+            prefs.set(event.target.closest('jsee-character') ? 'activeTab' : 'gameTab', event.detail.index)
+        })
         this.addEventListener('characterchange', event => prefs.set('current_character', event.detail.index))
 
         this.#restore()
@@ -146,7 +191,10 @@ export class JseeApp extends HTMLElement {
         this.#refs.character.editor = editor
         this.#refs.character.index = character
         this.#refs.character.activeTab = tab
+        this.#refs.variables.source = {editor}
+        this.#refs.journal.source = {editor}
         this.#refs.document.hidden = false
+        this.#refs.game.hidden = false
         this.#refs.save.disabled = false
         this.#setStatus('Ready')
         return true

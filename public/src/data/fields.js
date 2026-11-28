@@ -120,9 +120,6 @@ export const fields = {
     effectsVersion: {offset: 0x0033, size: 1, type: 'cre', format: 'u8', help: 'Effect structure version (0 = EFF V1, 1 = EFF V2)'},
     effectsOffset: {offset: 0x02c4, size: 4, type: 'cre', format: 'u32', help: 'Offset (from start of CRE) to effects'},
     effectsCount: {offset: 0x02c8, size: 4, type: 'cre', format: 'u32', help: 'Count of effects'},
-    // Proficiency offsets are relative to parameter 1 of the "proficiency" effect (opcode 233) they live in.
-    weaponProficiency: {offset: 0x0000, size: 1, type: 'proficiencies', format: 'u8', help: 'Weapon proficiency level (effect parameter 1)'},
-    proficiencyType: {offset: 0x0004, size: 1, type: 'proficiencies', format: 'u8', help: 'Weapon proficiency name (effect parameter 2)'},
 }
 
 /*

@@ -1,20 +1,48 @@
 import {fields} from '../data/fields.js'
+import {EFFECT_V1, EFFECT_V2, JOURNAL_ENTRY, VARIABLE} from '../data/structs.js'
 import {secondsToDhms} from '../utils/time.js'
 
 const HEADER_SIZE = 0xb4
 const SUPPORTED_VERSIONS = ['V2.0', 'V2.1'] // Same layout; V2.1 is written by some ToB saves.
 const NPC_STRUCT_SIZE = 352
+const NPC_CRE_OFFSET = 0x04
+const NPC_CRE_SIZE = 0x08
 const CHAR_STATS_OFFSET = 0x00e4
-const MAX_PARTY_MEMBERS = 64 // Sanity bound, the engine allows 6.
+const CRE_HEADER_SIZE = 0x2d4
+const FAMILIAR_INFO_SIZE = 400
+const MAX_CHARACTERS = 1024 // Sanity bound: the engine allows 6 party members and a save holds some dozens of NPCs.
+
+// Every field of the GAM header that holds an offset from the start of the file.
+const GAM_POINTERS = {
+    partyStructs: 0x20,
+    partyInventory: 0x28,
+    otherStructs: 0x30,
+    variables: 0x38,
+    familiarExtra: 0x48,
+    journal: 0x50,
+    familiarInfo: 0x68,
+    storedLocations: 0x6c,
+    pocketPlaneLocations: 0x78,
+}
+const GAM_COUNTS = {partyStructs: 0x24, otherStructs: 0x34, variables: 0x3c, journal: 0x4c}
+const FAMILIAR_INFO_EXTRA_POINTER = 0x48 // The familiar info block points at the "familiar extra" block too.
+
+// Every field of the CRE header that holds an offset from the start of the CRE.
+const CRE_POINTERS = {
+    knownSpells: 0x2a0,
+    memorizationInfo: 0x2a8,
+    memorizedSpells: 0x2b0,
+    itemSlots: 0x2b8,
+    items: 0x2bc,
+    effects: 0x2c4,
+}
+const CRE_COUNTS = {effects: 0x2c8}
+const CRE_EFFECTS_VERSION = 0x33
+const EFFECT_LAYOUTS = [EFFECT_V1, EFFECT_V2]
 
 const OPCODE_PROFICIENCY = 233
 const TIMING_PERMANENT_AFTER_DEATH = 9
-
-// Layout of the two effect structures a CRE can embed (offsets relative to the start of one effect).
-const EFFECT_LAYOUTS = {
-    0: {size: 48, opcode: [0x00, 2], param1: 0x04, timing: [0x0c, 1]}, // EFF V1
-    1: {size: 264, opcode: [0x08, 4], param1: 0x14, timing: [0x1c, 2]}, // EFF V2 (embedded, no signature)
-}
+const DUAL_CLASS_FLAGS = 0x1f8 // Creature flags: "original class was ..."
 
 // format -> [size in bytes, signed]
 const INTEGERS = {
@@ -27,21 +55,28 @@ const textDecoder = new TextDecoder('utf-8')
 const textEncoder = new TextEncoder()
 
 /**
- * Reads and edits (in place) the fixed-size fields of a GAME V2.0 / V2.1 file (BALDUR.gam),
- * as used by BG2, BG2: ToB and the Enhanced Editions.
+ * Reads and edits a GAME V2.0 / V2.1 file (BALDUR.gam), as used by BG2, BG2: ToB and the Enhanced Editions.
+ *
+ * Fixed-size fields (data/fields.js) are overwritten in place. Lists of records (effects of a character,
+ * global variables, journal entries) can grow and shrink: the bytes are inserted or removed where the list
+ * lives and every offset stored in the file that points past that spot is shifted. Anything this class does
+ * not know about is therefore carried over untouched.
+ *
+ * Characters are numbered party first (0 to partyCount - 1), then the ones that are out of the party.
  */
 export class GamV20Editor {
     #bytes
     #view
-    #characters = [] // [{struct, cre, stats, proficiencies: [param1 offset, ...]}]
+    #structs = [] // Offset of every NPC struct, valid or not.
+    #characters = [] // [{struct, cre, creSize, stats}]
+    #partyCount = 0
     #isValid = false
 
     /**
-     * @param {ArrayBuffer|Uint8Array} data Contents of the GAM file. Edited in place.
+     * @param {ArrayBuffer|Uint8Array} data Contents of the GAM file. Fixed-size edits are made in place.
      */
     constructor(data) {
-        this.#bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
-        this.#view = new DataView(this.#bytes.buffer, this.#bytes.byteOffset, this.#bytes.byteLength)
+        this.#use(data instanceof Uint8Array ? data : new Uint8Array(data))
         this.#isValid = this.#parse()
     }
 
@@ -52,12 +87,12 @@ export class GamV20Editor {
 
     /** @returns {number} Number of party members, protagonist included. */
     get partyCount() {
-        return this.#characters.length
+        return this.#partyCount
     }
 
-    /** @returns {number} */
-    proficiencyCount(characterIdx) {
-        return this.#characters[characterIdx].proficiencies.length
+    /** @returns {number} Party members plus the characters that are out of the party. */
+    get characterCount() {
+        return this.#characters.length
     }
 
     /** @returns {string} */
@@ -66,55 +101,41 @@ export class GamV20Editor {
         return this.read('name', characterIdx) || this.read('nonPcCharsName', characterIdx)
     }
 
+    /** @returns {boolean} */
+    isDualClassed(characterIdx) {
+        return (this.read('creatureFlags', characterIdx) & DUAL_CLASS_FLAGS) !== 0
+    }
+
     /** @returns {Uint8Array} The (edited) file contents. */
     toUint8Array() {
         return this.#bytes
     }
 
+    // --- Fixed-size fields ---
+
     /**
      * @param {string} fieldId Key of data/fields.js
      * @param {number} [characterIdx] Required for every field that is not of type "header"
-     * @param {number} [proficiencyIdx] Required for fields of type "proficiencies"
      * @returns {number|string|boolean}
      */
-    read(fieldId, characterIdx, proficiencyIdx) {
+    read(fieldId, characterIdx) {
         const field = getField(fieldId)
-        return this.#decode(field, this.#baseOffset(field, characterIdx, proficiencyIdx) + field.offset, fieldId)
+        if (!field.format) {
+            throw new Error(`Field ${fieldId} cannot be read`)
+        }
+        return this.#get(this.#baseOffset(field, characterIdx) + field.offset, field.format, field.size)
     }
 
     /**
      * Writes a field. Out of range numbers are clamped to what the field can hold.
      * @returns {boolean} False (and nothing written) when the value is not a number, or is a text that does not fit.
      */
-    write(fieldId, value, characterIdx, proficiencyIdx) {
+    write(fieldId, value, characterIdx) {
         const field = getField(fieldId)
-        let format = field.format
-        if (format === 'cstr' || format === 'resref') {
-            const text = encodeText(value, field)
-            if (!text) {
-                return false
-            }
-            const offset = this.#baseOffset(field, characterIdx, proficiencyIdx) + field.offset
-            this.#bytes.fill(0, offset, offset + field.size)
-            this.#bytes.set(text, offset)
-            return true
-        }
-        let number = toNumber(value)
-        if (format === 'x10') {
-            format = 'u' + field.size * 8
-            number = Math.round(number * 10)
-        } else {
-            number = Math.trunc(number)
-        }
-        if (!(format in INTEGERS)) {
+        if (!isWritable(field.format)) {
             throw new Error(`Field ${fieldId} is read only`)
         }
-        if (Number.isNaN(number)) {
-            return false
-        }
-        const offset = this.#baseOffset(field, characterIdx, proficiencyIdx) + field.offset
-        this.#setInt(offset, format, number)
-        return true
+        return this.#set(this.#baseOffset(field, characterIdx) + field.offset, field.format, field.size, value)
     }
 
     /** Sets or clears one bit of a flags field. */
@@ -127,6 +148,121 @@ export class GamV20Editor {
         }
     }
 
+    // --- Lists of records: "effects" (per character), "variables" and "journal" (per game) ---
+
+    /** @returns {number} */
+    count(kind, characterIdx) {
+        return this.#list(kind, characterIdx).count
+    }
+
+    /** @returns {Object} The fields of the record, as named in data/structs.js */
+    readRecord(kind, index, characterIdx) {
+        const list = this.#list(kind, characterIdx)
+        const base = recordOffset(list, index)
+        return Object.fromEntries(Object.entries(list.layout.fields)
+            .map(([name, [offset, format, size]]) => [name, this.#get(base + offset, format, size)]))
+    }
+
+    /** @returns {Object[]} */
+    readRecords(kind, characterIdx) {
+        return Array.from({length: this.count(kind, characterIdx)}, (_, index) => this.readRecord(kind, index, characterIdx))
+    }
+
+    /**
+     * Updates the given fields of a record.
+     * @returns {boolean} False when any of the values was refused; the valid ones are written anyway.
+     */
+    writeRecord(kind, index, values, characterIdx) {
+        const list = this.#list(kind, characterIdx)
+        return this.#setRecordFields(list.layout, recordOffset(list, index), values)
+    }
+
+    /**
+     * Appends a record. Fields that are not given take the defaults of a new record.
+     * @returns {number} Index of the new record
+     */
+    addRecord(kind, values = {}, characterIdx) {
+        let list = this.#list(kind, characterIdx)
+        const {layout} = list
+        const record = new Uint8Array(layout.size)
+        for (const [from, to, byte] of layout.fill ?? []) {
+            record.fill(byte, from, to)
+        }
+
+        // An empty list may point nowhere: then it starts at the end of whatever contains it.
+        const at = list.count === 0 && !list.isPlaced ? list.containerEnd : list.start + list.count * layout.size
+        this.#resize(at, layout.size, list)
+        if (list.count === 0 && !list.isPlaced) {
+            this.#view.setUint32(list.pointer, at - list.base, true)
+        }
+        this.#bytes.set(record, at)
+        this.#view.setUint32(list.counter, list.count + 1, true)
+        this.#setRecordFields(layout, at, {...layout.defaults, ...values})
+        return list.count
+    }
+
+    removeRecord(kind, index, characterIdx) {
+        const list = this.#list(kind, characterIdx)
+        const at = recordOffset(list, index)
+        this.#resize(at, -list.layout.size, list)
+        this.#view.setUint32(list.counter, list.count - 1, true)
+    }
+
+    // --- Weapon proficiencies ---
+
+    /**
+     * Weapon proficiencies are permanent "proficiency" effects (opcode 233): parameter 2 is the proficiency type
+     * and parameter 1 the number of stars. For dual-classed characters parameter 1 packs the stars of the active
+     * class (bits 0-2) and of the original class (bits 3-5).
+     * @returns {{type: number, stars: number, originalStars: number}[]}
+     */
+    proficiencies(characterIdx) {
+        const isDual = this.isDualClassed(characterIdx)
+        return this.#proficiencyEffects(characterIdx).map(({effect}) => ({
+            type: effect.param2,
+            stars: isDual ? effect.param1 & 7 : effect.param1,
+            originalStars: isDual ? (effect.param1 >> 3) & 7 : 0,
+        }))
+    }
+
+    /**
+     * Sets the stars of a proficiency, adding the effect when the character lacks it
+     * and removing it when no stars are left.
+     * @returns {boolean} False when a value is not a number.
+     */
+    setProficiency(characterIdx, type, stars, originalStars = 0) {
+        const isDual = this.isDualClassed(characterIdx)
+        const clamp = (value, max) => Math.min(max, Math.max(0, Math.trunc(toNumber(value))))
+        stars = clamp(stars, isDual ? 7 : 255)
+        originalStars = isDual ? clamp(originalStars, 7) : 0
+        if (Number.isNaN(stars) || Number.isNaN(originalStars)) {
+            return false
+        }
+        const param1 = originalStars * 8 + stars
+        const existing = this.#proficiencyEffects(characterIdx).filter(({effect}) => effect.param2 === type)
+        if (param1 === 0) {
+            existing.reverse().forEach(({index}) => this.removeRecord('effects', index, characterIdx))
+        } else if (existing.length) {
+            this.writeRecord('effects', existing[0].index, {param1}, characterIdx)
+        } else {
+            this.addRecord('effects', {opcode: OPCODE_PROFICIENCY, param1, param2: type}, characterIdx)
+        }
+        return true
+    }
+
+    #proficiencyEffects(characterIdx) {
+        return this.readRecords('effects', characterIdx)
+            .map((effect, index) => ({effect, index}))
+            .filter(({effect}) => effect.opcode === OPCODE_PROFICIENCY && effect.timing === TIMING_PERMANENT_AFTER_DEATH)
+    }
+
+    // --- Parsing ---
+
+    #use(bytes) {
+        this.#bytes = bytes
+        this.#view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    }
+
     #parse() {
         if (this.#bytes.length < HEADER_SIZE
             || this.read('signature') !== 'GAME'
@@ -134,113 +270,235 @@ export class GamV20Editor {
             return false
         }
 
-        const structsOffset = this.read('partyMembersStructOffset')
-        const count = this.read('partyMembersStructCount')
-        if (count > MAX_PARTY_MEMBERS || !this.#inFile(structsOffset, count * NPC_STRUCT_SIZE)) {
-            return false
-        }
-
+        const structs = []
         const characters = []
-        for (let i = 0; i < count; i++) {
-            const struct = structsOffset + NPC_STRUCT_SIZE * i
-            const cre = this.#getInt(struct + fields.creOffset.offset, 'u32')
-            const creSize = this.#getInt(struct + fields.creSize.offset, 'u32')
-            if (creSize < fields.effectsCount.offset + 4 || !this.#inFile(cre, creSize)) {
-                return false
+        let partyCount = 0
+        for (const group of ['partyStructs', 'otherStructs']) {
+            const offset = this.#view.getUint32(GAM_POINTERS[group], true)
+            const count = this.#view.getUint32(GAM_COUNTS[group], true)
+            const isParty = group === 'partyStructs'
+            if (count > MAX_CHARACTERS || !this.#inFile(offset, count * NPC_STRUCT_SIZE)) {
+                if (isParty) {
+                    return false
+                }
+                continue
             }
-            characters.push({
-                struct,
-                cre,
-                stats: struct + CHAR_STATS_OFFSET,
-                proficiencies: this.#locateProficiencies(cre, creSize),
-            })
+            for (let i = 0; i < count; i++) {
+                const struct = offset + NPC_STRUCT_SIZE * i
+                const cre = this.#view.getUint32(struct + NPC_CRE_OFFSET, true)
+                const creSize = this.#view.getUint32(struct + NPC_CRE_SIZE, true)
+                structs.push(struct)
+                if (creSize >= CRE_HEADER_SIZE && this.#inFile(cre, creSize)) {
+                    characters.push({struct, cre, creSize, stats: struct + CHAR_STATS_OFFSET})
+                } else if (isParty) {
+                    return false // A party member without creature data: not a file we can edit safely.
+                }
+            }
+            if (isParty) {
+                partyCount = characters.length
+            }
         }
+        this.#structs = structs
         this.#characters = characters
+        this.#partyCount = partyCount
         return true
-    }
-
-    /**
-     * Weapon proficiencies are stored as permanent "proficiency" effects (opcode 233) of the creature:
-     * parameter 1 holds the number of stars and parameter 2 the proficiency type.
-     * TODO: for dual-classed characters parameter 1 packs the stars of both classes (bits 0-2 and 3-5).
-     * @returns {number[]} Offsets (from start of file) of parameter 1 of each proficiency effect
-     */
-    #locateProficiencies(cre, creSize) {
-        const layout = EFFECT_LAYOUTS[this.#getInt(cre + fields.effectsVersion.offset, 'u8')]
-        const effects = this.#getInt(cre + fields.effectsOffset.offset, 'u32')
-        const count = this.#getInt(cre + fields.effectsCount.offset, 'u32')
-        if (!layout || effects + count * layout.size > creSize) {
-            return []
-        }
-
-        const offsets = []
-        for (let i = 0; i < count; i++) {
-            const effect = cre + effects + i * layout.size
-            if (this.#getUint(effect + layout.opcode[0], layout.opcode[1]) === OPCODE_PROFICIENCY
-                && this.#getUint(effect + layout.timing[0], layout.timing[1]) === TIMING_PERMANENT_AFTER_DEATH) {
-                offsets.push(effect + layout.param1)
-            }
-        }
-        return offsets
     }
 
     #inFile(offset, size) {
         return offset >= 0 && size >= 0 && offset + size <= this.#bytes.length
     }
 
-    #baseOffset(field, characterIdx, proficiencyIdx) {
-        if (field.type === 'header') {
-            return 0
-        }
+    #character(characterIdx) {
         const character = this.#characters[characterIdx]
         if (!character) {
             throw new Error(`Invalid character ${characterIdx}`)
         }
+        return character
+    }
+
+    #baseOffset(field, characterIdx) {
         switch (field.type) {
+            case 'header':
+                return 0
             case 'npc-struct':
-                return character.struct
+                return this.#character(characterIdx).struct
             case 'cre':
-                return character.cre
+                return this.#character(characterIdx).cre
             case 'char-stats':
-                return character.stats
-            case 'proficiencies':
-                if (!(proficiencyIdx in character.proficiencies)) {
-                    throw new Error(`Invalid proficiency ${proficiencyIdx}`)
-                }
-                return character.proficiencies[proficiencyIdx]
+                return this.#character(characterIdx).stats
             default:
                 throw new Error(`Unknown field type ${field.type}`)
         }
     }
 
-    #decode({format, size}, offset, fieldId) {
+    // --- Lists ---
+
+    /**
+     * Describes where a list of records lives.
+     * base: what its offset is relative to; pointer and counter: where its offset and count are stored;
+     * containerEnd: end of the file or of the creature; isPlaced: whether its offset can be trusted.
+     */
+    #list(kind, characterIdx) {
+        let list
+        if (kind === 'effects') {
+            const character = this.#character(characterIdx)
+            const layout = EFFECT_LAYOUTS[this.#bytes[character.cre + CRE_EFFECTS_VERSION]]
+            if (!layout) {
+                throw new Error('Unknown effect structure version')
+            }
+            list = {
+                layout,
+                character,
+                base: character.cre,
+                pointer: character.cre + CRE_POINTERS.effects,
+                counter: character.cre + CRE_COUNTS.effects,
+                containerEnd: character.cre + character.creSize,
+                minOffset: CRE_HEADER_SIZE,
+            }
+        } else if (kind === 'variables' || kind === 'journal') {
+            list = {
+                layout: kind === 'variables' ? VARIABLE : JOURNAL_ENTRY,
+                base: 0,
+                pointer: GAM_POINTERS[kind],
+                counter: GAM_COUNTS[kind],
+                containerEnd: this.#bytes.length,
+                minOffset: HEADER_SIZE,
+            }
+        } else {
+            throw new Error(`Unknown list ${kind}`)
+        }
+
+        const offset = this.#view.getUint32(list.pointer, true)
+        list.start = list.base + offset
+        list.count = this.#view.getUint32(list.counter, true)
+        list.isPlaced = offset >= list.minOffset && list.start <= list.containerEnd
+        if (list.start + list.count * list.layout.size > list.containerEnd || (list.count > 0 && !list.isPlaced)) {
+            list.count = 0 // Corrupt: show nothing rather than read out of bounds.
+            list.isPlaced = false
+        }
+        return list
+    }
+
+    /**
+     * Inserts (delta > 0, zero filled) or removes (delta < 0) bytes at an offset of the file,
+     * and shifts every stored offset that points past that spot.
+     * @param {number} at Offset from the start of the file
+     * @param {number} delta Bytes to insert, or minus the bytes to remove
+     * @param {Object} list The list being resized; its own offset stays put even when it points exactly at `at`
+     */
+    #resize(at, delta, list) {
+        const old = this.#bytes
+        const removed = Math.max(0, -delta)
+
+        // Where offsets are stored: [position of the field, what the offset is relative to].
+        const pointers = Object.values(GAM_POINTERS).map(position => [position, 0])
+        const familiarInfo = this.#view.getUint32(GAM_POINTERS.familiarInfo, true)
+        if (familiarInfo >= HEADER_SIZE && this.#inFile(familiarInfo, FAMILIAR_INFO_SIZE)) {
+            pointers.push([familiarInfo + FAMILIAR_INFO_EXTRA_POINTER, 0])
+        }
+        for (const struct of this.#structs) {
+            pointers.push([struct + NPC_CRE_OFFSET, 0])
+        }
+        if (list.character) {
+            for (const position of Object.values(CRE_POINTERS)) {
+                pointers.push([list.character.cre + position, list.character.cre])
+            }
+        }
+
+        const bytes = new Uint8Array(old.length + delta)
+        bytes.set(old.subarray(0, at))
+        bytes.set(old.subarray(at + removed), at + removed + delta)
+
+        // Anything that was at or after `moved` is now `delta` bytes further.
+        const moved = at + removed
+        const shift = position => position >= moved ? position + delta : position
+        const view = new DataView(bytes.buffer)
+        for (const [position, base] of pointers) {
+            const target = base + this.#view.getUint32(position, true)
+            // Offsets beyond the file (0xFFFFFFFF marks "none") are left alone.
+            if (target >= moved && target <= old.length && position !== list.pointer) {
+                view.setUint32(shift(position), target + delta - base, true)
+            }
+        }
+        if (list.character) {
+            const sizeField = shift(list.character.struct + NPC_CRE_SIZE)
+            view.setUint32(sizeField, list.character.creSize + delta, true)
+        }
+
+        this.#use(bytes)
+        if (!this.#parse()) {
+            this.#use(old)
+            this.#parse()
+            throw new Error('Could not resize the file')
+        }
+    }
+
+    #setRecordFields(layout, base, values) {
+        let allWritten = true
+        for (const [name, value] of Object.entries(values)) {
+            if (!Object.hasOwn(layout.fields, name)) {
+                throw new Error(`Invalid record field ${name}`)
+            }
+            const [offset, format, size] = layout.fields[name]
+            allWritten = this.#set(base + offset, format, size, value) && allWritten
+        }
+        return allWritten
+    }
+
+    // --- Values ---
+
+    #get(offset, format, size) {
         switch (format) {
             case 'str':
                 return String.fromCharCode(...this.#bytes.subarray(offset, offset + size))
             case 'cstr':
+            case 'chars':
             case 'resref': {
                 const raw = this.#bytes.subarray(offset, offset + size)
                 const end = raw.indexOf(0)
                 return textDecoder.decode(end === -1 ? raw : raw.subarray(0, end))
             }
             case 'bool':
-                return this.#getUint(offset, size) === 1
+                return this.#getInt(offset, unsigned(size)) === 1
             case 'x10':
-                return this.#getUint(offset, size) / 10
+                return this.#getInt(offset, unsigned(size)) / 10
             case 'gameTime':
-                return secondsToDhms((this.#getUint(offset, size) - 2100) * 12)
+                return secondsToDhms((this.#getInt(offset, unsigned(size)) - 2100) * 12)
             case 'time15':
-                return secondsToDhms(this.#getUint(offset, size) * 15)
+                return secondsToDhms(this.#getInt(offset, unsigned(size)) * 15)
             default:
-                if (format in INTEGERS) {
-                    return this.#getInt(offset, format)
-                }
-                throw new Error(`Field ${fieldId} cannot be read`)
+                return this.#getInt(offset, format)
         }
     }
 
-    #getUint(offset, size) {
-        return this.#getInt(offset, 'u' + size * 8)
+    /** @returns {boolean} Whether the value was accepted (and written). */
+    #set(offset, format, size, value) {
+        if (format === 'cstr' || format === 'chars' || format === 'resref') {
+            const text = encodeText(value, format, size)
+            if (!text) {
+                return false
+            }
+            this.#bytes.fill(0, offset, offset + size)
+            this.#bytes.set(text, offset)
+            return true
+        }
+
+        let number = toNumber(value)
+        if (format === 'x10') {
+            format = unsigned(size)
+            number = Math.round(number * 10)
+        } else {
+            number = Math.trunc(number)
+        }
+        if (Number.isNaN(number)) {
+            return false
+        }
+        const [bytes, signed] = INTEGERS[format]
+        const bits = bytes * 8
+        const min = signed ? -(2 ** (bits - 1)) : 0
+        const max = signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1
+        this.#setInt(offset, format, Math.min(max, Math.max(min, number)))
+        return true
     }
 
     #getInt(offset, format) {
@@ -251,15 +509,11 @@ export class GamV20Editor {
             case 'i16': return this.#view.getInt16(offset, true)
             case 'u32': return this.#view.getUint32(offset, true)
             case 'i32': return this.#view.getInt32(offset, true)
+            default: throw new Error(`Unknown format ${format}`)
         }
     }
 
     #setInt(offset, format, value) {
-        const [size, signed] = INTEGERS[format]
-        const bits = size * 8
-        const min = signed ? -(2 ** (bits - 1)) : 0
-        const max = signed ? 2 ** (bits - 1) - 1 : 2 ** bits - 1
-        value = Math.min(max, Math.max(min, value))
         switch (format) {
             case 'u8': return this.#view.setUint8(offset, value)
             case 'i8': return this.#view.setInt8(offset, value)
@@ -271,6 +525,10 @@ export class GamV20Editor {
     }
 }
 
+const unsigned = size => 'u' + size * 8
+
+const isWritable = format => format in INTEGERS || ['x10', 'cstr', 'chars', 'resref'].includes(format)
+
 function getField(fieldId) {
     const field = Object.hasOwn(fields, fieldId) ? fields[fieldId] : undefined
     if (!field) {
@@ -279,14 +537,23 @@ function getField(fieldId) {
     return field
 }
 
+function recordOffset(list, index) {
+    if (!Number.isInteger(index) || index < 0 || index >= list.count) {
+        throw new Error(`Invalid record ${index}`)
+    }
+    return list.start + index * list.layout.size
+}
+
 /**
  * @returns {Uint8Array|null} The bytes to store, or null when the text does not fit the field.
- * Resource references are up to 8 printable ASCII characters; other texts keep a terminating NUL.
+ * "resref" (resource reference) and "chars" are ASCII and may fill the whole field;
+ * "cstr" is free text and keeps a terminating NUL.
  */
-function encodeText(value, {format, size}) {
+function encodeText(value, format, size) {
     const text = String(value)
-    if (format === 'resref') {
-        return /^[\x21-\x7e]{0,8}$/.test(text) ? textEncoder.encode(text) : null
+    if (format === 'resref' || format === 'chars') {
+        const allowed = format === 'resref' ? /^[\x21-\x7e]*$/ : /^[\x20-\x7e]*$/
+        return text.length <= size && allowed.test(text) ? textEncoder.encode(text) : null
     }
     const bytes = textEncoder.encode(text)
     return bytes.length < size && !text.includes('\0') ? bytes : null

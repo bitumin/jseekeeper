@@ -33,9 +33,10 @@ Publish the contents of `public/` to any static host.
 
 ## Layout
 
-- `public/src/lib/GamV20Editor.js` reads and writes the GAM file (no DOM, also runs in Node).
-- `public/src/data/` holds the field offsets and the game's ID tables.
-- `public/src/components/` holds the custom elements: `jsee-app`, `jsee-character`, `jsee-tabs`.
+- `public/src/lib/GamV20Editor.js` reads and writes the GAM file (no DOM, also runs in Node). Fixed-size
+  fields are edited in place; effects, global variables and journal entries can be added and removed.
+- `public/src/data/` holds the field offsets, record layouts and the game's ID tables.
+- `public/src/components/` holds the custom elements: `jsee-app`, `jsee-character`, `jsee-records`, `jsee-tabs`.
 
 ## License
 

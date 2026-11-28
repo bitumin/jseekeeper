@@ -39,13 +39,16 @@ jsee-tabs {
 
 .outer-window {
     display: inline-block;
-    width: 800px;
-    height: 626px;
+    width: 920px;
     text-align: left;
 }
 
 .inner-window {
-    width: 770px;
+    width: 890px;
+}
+
+.inner-window + .inner-window {
+    margin-top: 6px;
 }
 
 .sunken {
@@ -54,13 +57,16 @@ jsee-tabs {
 }
 
 .workspace {
-    height: 532px;
+    min-height: 700px;
     background: #808080;
-    overflow: auto;
 }
 
 .document-body {
-    height: 306px;
+    padding-bottom: 8px;
+}
+
+.game-body {
+    padding: 8px 8px 8px;
 }
 
 .status {
@@ -143,7 +149,7 @@ jsee-tabs {
 }
 
 .tabs-column {
-    width: 630px;
+    width: 750px;
 }
 
 /* --- Tabs --- */
@@ -183,7 +189,7 @@ jsee-tabs {
 
 .tab-contents {
     box-sizing: border-box;
-    height: 264px;
+    height: 350px;
     margin-top: -4px;
     padding: 2px;
     background: silver;
@@ -280,6 +286,88 @@ fieldset {
 
 .proficiencies-grid {
     column-gap: 24px;
+}
+
+.proficiencies-grid .field-row:not(.proficient) input {
+    color: #808080;
+}
+
+.proficiencies-grid input + input {
+    margin-left: 2px;
+}
+
+.game-tabs .tab-contents {
+    height: 250px;
+}
+
+/* --- Record tables --- */
+
+jsee-records {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    height: calc(100% - 10px);
+}
+
+.records-toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.records-toolbar > input {
+    width: 180px;
+}
+
+.records-count {
+    flex: 1;
+}
+
+.records-panel {
+    flex: 1;
+    min-height: 0;
+}
+
+.records-panel table {
+    width: 100%;
+}
+
+.records-panel td {
+    padding: 1px 4px;
+}
+
+.record-description {
+    max-width: 165px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.record-remove {
+    min-width: 0;
+    min-height: 0;
+    padding: 0 6px;
+}
+
+.records-note {
+    margin: 0;
+}
+
+.medium-input {
+    width: 56px;
+}
+
+.records-panel select {
+    max-width: 140px;
+}
+
+.effects-table .text-input {
+    width: 70px;
+}
+
+.variable-name {
+    width: 300px;
 }
 
 .proficiencies-grid label {

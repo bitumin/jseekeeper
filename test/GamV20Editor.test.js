@@ -87,9 +87,11 @@ test('reads header, character and proficiency fields', () => {
     assert.equal(editor.read('strength', 0), 18)
     assert.equal(editor.read('thac0', 0), -5)
     assert.equal(editor.read('acNatural', 1), -3)
-    assert.equal(editor.proficiencyCount(0), 2)
-    assert.equal(editor.proficiencyCount(1), 2, 'non permanent proficiency effects are skipped')
-    assert.deepEqual([editor.read('proficiencyType', 1, 1), editor.read('weaponProficiency', 1, 1)], [96, 1])
+    assert.deepEqual(editor.proficiencies(0), [
+        {type: 90, stars: 2, originalStars: 0},
+        {type: 104, stars: 1, originalStars: 0},
+    ])
+    assert.deepEqual(editor.proficiencies(1).map(p => p.type), [91, 96], 'non permanent proficiency effects are skipped')
 })
 
 test('writes values in place and leaves the rest of the file untouched', () => {
@@ -100,7 +102,7 @@ test('writes values in place and leaves the rest of the file untouched', () => {
     assert.equal(editor.write('acNatural', -7, 0), true)
     assert.equal(editor.write('partyGold', '99999'), true)
     assert.equal(editor.write('partyReputation', '18.5'), true)
-    assert.equal(editor.write('weaponProficiency', '5', 0, 1), true)
+    assert.equal(editor.setProficiency(0, 104, '5'), true)
 
     assert.equal(editor.read('strength', 1), 25)
     assert.equal(editor.read('strength', 0), 18)
@@ -108,7 +110,7 @@ test('writes values in place and leaves the rest of the file untouched', () => {
     assert.equal(editor.read('acNatural', 0), -7)
     assert.equal(editor.read('partyGold'), 99999)
     assert.equal(editor.read('partyReputation'), 18.5)
-    assert.equal(editor.read('weaponProficiency', 0, 1), 5)
+    assert.equal(editor.proficiencies(0)[1].stars, 5)
 
     const edited = editor.toUint8Array()
     assert.equal(edited.length, original.length)
@@ -138,7 +140,9 @@ test('refuses unknown or read only fields and invalid indexes', () => {
     assert.throws(() => editor.read('nope'))
     assert.throws(() => editor.read('toString'))
     assert.throws(() => editor.read('strength', 7))
-    assert.throws(() => editor.read('weaponProficiency', 0, 9))
+    assert.throws(() => editor.readRecord('effects', 9, 0))
+    assert.throws(() => editor.readRecord('variables', 0))
+    assert.throws(() => editor.count('nope'))
     assert.throws(() => editor.write('signature', 'GAME'))
 })
 
@@ -170,4 +174,89 @@ test('sets and clears single flag bits', () => {
     editor.writeBit('creatureFlags', 3, false, 0)
     assert.equal(editor.read('creatureFlags', 0), 0x800)
     assert.equal(editor.read('creatureFlags', 1), 0)
+})
+
+test('adds and removes effects, keeping every other offset consistent', () => {
+    const original = buildGam(party)
+    const editor = new GamV20Editor(original.slice())
+
+    // Grow the first creature: the second one moves, and must read the same.
+    assert.equal(editor.addRecord('effects', {opcode: 126, param1: -2, resource: 'SPCL812'}, 0), 2)
+    assert.equal(editor.toUint8Array().length, original.length + EFFECT_V2_SIZE)
+    assert.equal(editor.count('effects', 0), 3)
+    assert.deepEqual(
+        (({opcode, param1, timing, probability1, resource}) => ({opcode, param1, timing, probability1, resource}))(editor.readRecord('effects', 2, 0)),
+        {opcode: 126, param1: -2, timing: 9, probability1: 100, resource: 'SPCL812'},
+    )
+    assert.equal(editor.read('creSize', 0), CRE_HEADER_SIZE + 3 * EFFECT_V2_SIZE)
+    assert.equal(editor.read('creOffset', 1), new GamV20Editor(original).read('creOffset', 1) + EFFECT_V2_SIZE)
+    assert.equal(editor.characterName(1), 'imoen2')
+    assert.deepEqual(editor.proficiencies(1).map(p => p.type), [91, 96])
+    assert.equal(new GamV20Editor(editor.toUint8Array().slice()).isValid, true)
+
+    assert.equal(editor.writeRecord('effects', 2, {param1: 7, resource: 'not a resref'}, 0), false)
+    assert.equal(editor.readRecord('effects', 2, 0).param1, 7, 'valid fields are still written')
+    assert.equal(editor.readRecord('effects', 2, 0).resource, 'SPCL812')
+
+    editor.removeRecord('effects', 2, 0)
+    assert.deepEqual(editor.toUint8Array(), original)
+
+    // Removing from the middle keeps the order of the rest.
+    editor.removeRecord('effects', 0, 1)
+    assert.deepEqual(editor.readRecords('effects', 1).map(e => e.param2), [105, 96])
+})
+
+test('adds proficiencies as effects and drops them at zero stars', () => {
+    const original = buildGam(party)
+    const editor = new GamV20Editor(original.slice())
+    editor.setProficiency(0, 115, 3)
+    assert.deepEqual(editor.proficiencies(0).at(-1), {type: 115, stars: 3, originalStars: 0})
+    editor.setProficiency(0, 115, 0)
+    assert.deepEqual(editor.toUint8Array(), original)
+    assert.equal(editor.setProficiency(0, 115, 'x'), false)
+
+    // Dual-classed: parameter 1 packs both classes.
+    editor.writeBit('creatureFlags', 3, true, 0)
+    assert.deepEqual(editor.proficiencies(0)[0], {type: 90, stars: 2, originalStars: 0})
+    editor.setProficiency(0, 90, 1, 4)
+    assert.deepEqual(editor.proficiencies(0)[0], {type: 90, stars: 1, originalStars: 4})
+    assert.equal(editor.readRecord('effects', 0, 0).param1, 4 * 8 + 1)
+})
+
+test('adds variables and journal entries to a file that has none', () => {
+    const original = buildGam(party)
+    const editor = new GamV20Editor(original.slice())
+    assert.equal(editor.count('variables'), 0)
+    assert.equal(editor.addRecord('variables', {name: 'CHAPTER', value: 3}), 0)
+    assert.equal(editor.addRecord('journal', {text: 1000, chapter: 3}), 0)
+    assert.equal(editor.addRecord('variables', {name: 'SPRITE_IS_DEADIMOEN', value: -1}), 1)
+    assert.equal(editor.toUint8Array().length, original.length + 84 + 12 + 84)
+    assert.deepEqual(editor.readRecords('variables'), [{name: 'CHAPTER', value: 3}, {name: 'SPRITE_IS_DEADIMOEN', value: -1}])
+    assert.deepEqual(editor.readRecord('journal', 0), {text: 1000, time: 0, chapter: 3, readBy: 255, section: 0, location: 255})
+    assert.equal(editor.writeRecord('variables', 0, {value: '7'}), true)
+    assert.equal(editor.writeRecord('variables', 0, {name: 'x'.repeat(33)}), false)
+
+    const reopened = new GamV20Editor(editor.toUint8Array().slice())
+    assert.deepEqual(reopened.readRecord('variables', 0), {name: 'CHAPTER', value: 7})
+    assert.equal(reopened.characterName(1), 'imoen2')
+
+    editor.removeRecord('variables', 0)
+    assert.deepEqual(editor.readRecords('variables'), [{name: 'SPRITE_IS_DEADIMOEN', value: -1}])
+    assert.equal(editor.count('journal'), 1)
+})
+
+test('lists characters that are out of the party after the party', () => {
+    const bytes = buildGam(party)
+    const view = new DataView(bytes.buffer)
+    // Reuse the second party struct as the only non-party one.
+    view.setUint32(0x24, 1, true)
+    view.setUint32(0x30, HEADER_SIZE + NPC_STRUCT_SIZE, true)
+    view.setUint32(0x34, 1, true)
+    const editor = new GamV20Editor(bytes)
+    assert.equal(editor.partyCount, 1)
+    assert.equal(editor.characterCount, 2)
+    assert.equal(editor.characterName(1), 'imoen2')
+    editor.addRecord('effects', {opcode: 1}, 0)
+    assert.equal(editor.characterName(1), 'imoen2')
+    assert.equal(editor.count('effects', 1), 3)
 })
