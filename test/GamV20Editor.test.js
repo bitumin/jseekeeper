@@ -6,10 +6,15 @@ const HEADER_SIZE = 0xb4
 const NPC_STRUCT_SIZE = 352
 const CRE_HEADER_SIZE = 0x2d4
 const EFFECT_V2_SIZE = 264
+// Every test creature has memorization entries for wizard spells of level 1 and 2 and an empty slot table,
+// followed by its effects. It has no items, known or memorized spells: those lists point nowhere.
+const MEMORIZATION_SIZE = 2 * 16
+const SLOTS_SIZE = 40 * 2
+const CRE_FIXED_SIZE = CRE_HEADER_SIZE + MEMORIZATION_SIZE + SLOTS_SIZE
 
 /** Builds a minimal GAME V2.0 file: one party member per entry, each with the given proficiencies. */
 function buildGam(party) {
-    const creSizes = party.map(member => CRE_HEADER_SIZE + member.proficiencies.length * EFFECT_V2_SIZE)
+    const creSizes = party.map(member => CRE_FIXED_SIZE + member.proficiencies.length * EFFECT_V2_SIZE)
     const structsOffset = HEADER_SIZE
     const size = structsOffset + party.length * NPC_STRUCT_SIZE + creSizes.reduce((a, b) => a + b, 0)
     const bytes = new Uint8Array(size)
@@ -36,10 +41,20 @@ function buildGam(party) {
         view.setInt16(cre + 0x46, -3, true) // Natural AC
         bytes[cre + 0x238] = 18 // Strength
         ascii(cre + 0x280, member.scriptName ?? '')
-        view.setUint32(cre + 0x2c4, CRE_HEADER_SIZE, true)
+        view.setUint32(cre + 0x2a8, CRE_HEADER_SIZE, true)
+        view.setUint32(cre + 0x2ac, 2, true)
+        for (const level of [0, 1]) {
+            const info = cre + CRE_HEADER_SIZE + level * 16
+            view.setUint16(info, level, true)
+            view.setUint16(info + 2, 3, true) // Slots
+            view.setUint16(info + 6, 1, true) // Wizard
+        }
+        view.setUint32(cre + 0x2b8, CRE_HEADER_SIZE + MEMORIZATION_SIZE, true)
+        bytes.fill(0xff, cre + CRE_HEADER_SIZE + MEMORIZATION_SIZE, cre + CRE_HEADER_SIZE + MEMORIZATION_SIZE + 38 * 2)
+        view.setUint32(cre + 0x2c4, CRE_FIXED_SIZE, true)
         view.setUint32(cre + 0x2c8, member.proficiencies.length, true)
         member.proficiencies.forEach(([type, stars, timing = 9], p) => {
-            const effect = cre + CRE_HEADER_SIZE + p * EFFECT_V2_SIZE
+            const effect = cre + CRE_FIXED_SIZE + p * EFFECT_V2_SIZE
             view.setUint32(effect + 0x08, 233, true)
             view.setUint32(effect + 0x14, stars, true)
             view.setUint32(effect + 0x18, type, true)
@@ -188,7 +203,7 @@ test('adds and removes effects, keeping every other offset consistent', () => {
         (({opcode, param1, timing, probability1, resource}) => ({opcode, param1, timing, probability1, resource}))(editor.readRecord('effects', 2, 0)),
         {opcode: 126, param1: -2, timing: 9, probability1: 100, resource: 'SPCL812'},
     )
-    assert.equal(editor.read('creSize', 0), CRE_HEADER_SIZE + 3 * EFFECT_V2_SIZE)
+    assert.equal(editor.read('creSize', 0), CRE_FIXED_SIZE + 3 * EFFECT_V2_SIZE)
     assert.equal(editor.read('creOffset', 1), new GamV20Editor(original).read('creOffset', 1) + EFFECT_V2_SIZE)
     assert.equal(editor.characterName(1), 'imoen2')
     assert.deepEqual(editor.proficiencies(1).map(p => p.type), [91, 96])
@@ -259,4 +274,64 @@ test('lists characters that are out of the party after the party', () => {
     editor.addRecord('effects', {opcode: 1}, 0)
     assert.equal(editor.characterName(1), 'imoen2')
     assert.equal(editor.count('effects', 1), 3)
+})
+
+test('puts items in slots and keeps the slot table consistent when one is removed', () => {
+    const editor = new GamV20Editor(buildGam(party))
+    assert.equal(editor.inventory(0).length, 38)
+    assert.ok(editor.inventory(0).every(slot => slot.item === null))
+
+    assert.equal(editor.setItem(0, 9, {resource: 'SW1H01'}), true)
+    assert.equal(editor.setItem(0, 18, {resource: 'POTN08', charges1: 5}), true)
+    assert.equal(editor.setItem(0, 21, {resource: 'AROW01', charges1: 40, flags: 0}), true)
+    assert.equal(editor.setItem(0, 22, {resource: 'not a resref'}), false)
+    assert.equal(editor.count('items', 0), 3, 'a refused item leaves nothing behind')
+    assert.deepEqual(editor.inventory(0)[18], {
+        slot: 18,
+        index: 1,
+        item: {resource: 'POTN08', expiration: 0, charges1: 5, charges2: 0, charges3: 0, flags: 1},
+    })
+    assert.equal(editor.setItem(0, 18, {charges1: 9}), true, 'an occupied slot is updated')
+    assert.equal(editor.count('items', 0), 3)
+
+    editor.clearItem(0, 9)
+    assert.equal(editor.count('items', 0), 2)
+    assert.equal(editor.inventory(0)[9].item, null)
+    assert.equal(editor.inventory(0)[18].item.charges1, 9)
+    assert.equal(editor.inventory(0)[21].item.resource, 'AROW01')
+    assert.deepEqual(editor.readRecords('itemSlots', 0).slice(38), [{index: 0}, {index: 0}], 'selected weapon words are untouched')
+
+    // The other creature and the effects of this one are where they were.
+    assert.deepEqual(editor.proficiencies(0).map(p => p.type), [90, 104])
+    assert.equal(editor.characterName(1), 'imoen2')
+    assert.throws(() => editor.setItem(0, 38, {resource: 'SW1H01'}))
+    assert.throws(() => editor.addRecord('itemSlots', {}, 0))
+})
+
+test('memorizes and forgets spells, keeping each level in its own group', () => {
+    const original = buildGam(party)
+    const editor = new GamV20Editor(original.slice())
+    const groups = () => {
+        const memorized = editor.readRecords('memorizedSpells', 0).map(spell => spell.resource)
+        return editor.readRecords('memorization', 0).map(({first, count}) => memorized.slice(first, first + count))
+    }
+
+    assert.equal(editor.memorizeSpell(0, 1, 1, 'SPWI211'), true)
+    assert.equal(editor.memorizeSpell(0, 1, 0, 'SPWI112'), true)
+    assert.equal(editor.memorizeSpell(0, 1, 1, 'SPWI211'), true)
+    assert.equal(editor.memorizeSpell(0, 1, 0, 'SPWI102'), true)
+    assert.equal(editor.memorizeSpell(0, 0, 0, 'SPPR101'), false, 'no priest spells for this creature')
+    assert.deepEqual(groups(), [['SPWI112', 'SPWI102'], ['SPWI211', 'SPWI211']])
+    assert.equal(editor.readRecord('memorizedSpells', 0, 0).flags, 1)
+
+    assert.equal(editor.forgetSpell(0, 1, 0, 'spwi112'), true, 'resource names are not case sensitive')
+    assert.deepEqual(groups(), [['SPWI102'], ['SPWI211', 'SPWI211']])
+    assert.equal(editor.forgetSpell(0, 1, 0, 'SPWI112'), false)
+
+    const known = editor.addRecord('knownSpells', {resource: 'SPWI211', level: 1, type: 1}, 0)
+    editor.removeKnownSpell(0, known)
+    assert.deepEqual(groups(), [['SPWI102'], []], 'removing a known spell forgets its copies')
+    assert.equal(editor.count('knownSpells', 0), 0)
+    assert.equal(editor.characterName(1), 'imoen2')
+    assert.deepEqual(editor.proficiencies(1).map(p => p.type), [91, 96])
 })

@@ -1,5 +1,8 @@
 import {fields} from '../data/fields.js'
-import {EFFECT_V1, EFFECT_V2, JOURNAL_ENTRY, VARIABLE} from '../data/structs.js'
+import {
+    EFFECT_V1, EFFECT_V2, EMPTY_SLOT, ITEM, ITEM_SLOT, ITEM_SLOT_COUNT, ITEM_SLOT_WORDS,
+    JOURNAL_ENTRY, KNOWN_SPELL, MEMORIZATION, MEMORIZED_SPELL, VARIABLE,
+} from '../data/structs.js'
 import {secondsToDhms} from '../utils/time.js'
 
 const HEADER_SIZE = 0xb4
@@ -36,9 +39,18 @@ const CRE_POINTERS = {
     items: 0x2bc,
     effects: 0x2c4,
 }
-const CRE_COUNTS = {effects: 0x2c8}
 const CRE_EFFECTS_VERSION = 0x33
 const EFFECT_LAYOUTS = [EFFECT_V1, EFFECT_V2]
+
+// Lists of records of a creature: where the offset and the count are stored, and the layout of a record.
+const CRE_LISTS = {
+    knownSpells: {pointer: CRE_POINTERS.knownSpells, counter: 0x2a4, layout: KNOWN_SPELL},
+    memorization: {pointer: CRE_POINTERS.memorizationInfo, counter: 0x2ac, layout: MEMORIZATION},
+    memorizedSpells: {pointer: CRE_POINTERS.memorizedSpells, counter: 0x2b4, layout: MEMORIZED_SPELL},
+    itemSlots: {pointer: CRE_POINTERS.itemSlots, fixedCount: ITEM_SLOT_WORDS, layout: ITEM_SLOT},
+    items: {pointer: CRE_POINTERS.items, counter: 0x2c0, layout: ITEM},
+    effects: {pointer: CRE_POINTERS.effects, counter: 0x2c8}, // The layout depends on the creature.
+}
 
 const OPCODE_PROFICIENCY = 233
 const TIMING_PERMANENT_AFTER_DEATH = 9
@@ -57,8 +69,8 @@ const textEncoder = new TextEncoder()
 /**
  * Reads and edits a GAME V2.0 / V2.1 file (BALDUR.gam), as used by BG2, BG2: ToB and the Enhanced Editions.
  *
- * Fixed-size fields (data/fields.js) are overwritten in place. Lists of records (effects of a character,
- * global variables, journal entries) can grow and shrink: the bytes are inserted or removed where the list
+ * Fixed-size fields (data/fields.js) are overwritten in place. Lists of records (effects, items and spells
+ * of a character, global variables, journal entries) can grow and shrink: the bytes are inserted or removed where the list
  * lives and every offset stored in the file that points past that spot is shifted. Anything this class does
  * not know about is therefore carried over untouched.
  *
@@ -148,7 +160,9 @@ export class GamV20Editor {
         }
     }
 
-    // --- Lists of records: "effects" (per character), "variables" and "journal" (per game) ---
+    // --- Lists of records ---
+    // Per character: "effects", "items", "itemSlots" (fixed length), "knownSpells", "memorization", "memorizedSpells".
+    // Per game: "variables" and "journal".
 
     /** @returns {number} */
     count(kind, characterIdx) {
@@ -178,19 +192,23 @@ export class GamV20Editor {
     }
 
     /**
-     * Appends a record. Fields that are not given take the defaults of a new record.
+     * Adds a record, at the end unless an index is given. Fields that are not given take the defaults of a new record.
      * @returns {number} Index of the new record
      */
-    addRecord(kind, values = {}, characterIdx) {
-        let list = this.#list(kind, characterIdx)
+    addRecord(kind, values = {}, characterIdx, index) {
+        const list = this.#list(kind, characterIdx)
         const {layout} = list
+        index ??= list.count
+        if (list.counter === undefined || !Number.isInteger(index) || index < 0 || index > list.count) {
+            throw new Error(`Cannot add record ${index} to ${kind}`)
+        }
         const record = new Uint8Array(layout.size)
         for (const [from, to, byte] of layout.fill ?? []) {
             record.fill(byte, from, to)
         }
 
         // An empty list may point nowhere: then it starts at the end of whatever contains it.
-        const at = list.count === 0 && !list.isPlaced ? list.containerEnd : list.start + list.count * layout.size
+        const at = list.count === 0 && !list.isPlaced ? list.containerEnd : list.start + index * layout.size
         this.#resize(at, layout.size, list)
         if (list.count === 0 && !list.isPlaced) {
             this.#view.setUint32(list.pointer, at - list.base, true)
@@ -198,11 +216,14 @@ export class GamV20Editor {
         this.#bytes.set(record, at)
         this.#view.setUint32(list.counter, list.count + 1, true)
         this.#setRecordFields(layout, at, {...layout.defaults, ...values})
-        return list.count
+        return index
     }
 
     removeRecord(kind, index, characterIdx) {
         const list = this.#list(kind, characterIdx)
+        if (list.counter === undefined) {
+            throw new Error(`Cannot remove records from ${kind}`)
+        }
         const at = recordOffset(list, index)
         this.#resize(at, -list.layout.size, list)
         this.#view.setUint32(list.counter, list.count - 1, true)
@@ -254,6 +275,131 @@ export class GamV20Editor {
         return this.readRecords('effects', characterIdx)
             .map((effect, index) => ({effect, index}))
             .filter(({effect}) => effect.opcode === OPCODE_PROFICIENCY && effect.timing === TIMING_PERMANENT_AFTER_DEATH)
+    }
+
+    // --- Inventory ---
+
+    /**
+     * @returns {{slot: number, index: number, item: Object|null}[]} One entry per inventory slot;
+     * empty when the creature has no usable slot table.
+     */
+    inventory(characterIdx) {
+        const slots = this.readRecords('itemSlots', characterIdx)
+        const items = this.readRecords('items', characterIdx)
+        return slots.slice(0, ITEM_SLOT_COUNT).map(({index}, slot) =>
+            index < items.length ? {slot, index, item: items[index]} : {slot, index: -1, item: null})
+    }
+
+    /**
+     * Puts an item in a slot, or updates the one that is there.
+     * @param {Object} values Fields of an item record: resource, charges1 to charges3, flags
+     * @returns {boolean} False when a value was refused; an empty slot is then left empty.
+     */
+    setItem(characterIdx, slot, values) {
+        const {index} = this.#slot(characterIdx, slot)
+        if (index !== -1) {
+            return this.writeRecord('items', index, values, characterIdx)
+        }
+        const added = this.addRecord('items', {}, characterIdx)
+        if (!this.writeRecord('items', added, values, characterIdx)) {
+            this.removeRecord('items', added, characterIdx)
+            return false
+        }
+        this.writeRecord('itemSlots', slot, {index: added}, characterIdx)
+        return true
+    }
+
+    /** Empties a slot, removing its item from the creature. */
+    clearItem(characterIdx, slot) {
+        const {index} = this.#slot(characterIdx, slot)
+        if (index === -1) {
+            return
+        }
+        this.removeRecord('items', index, characterIdx)
+        // The items after the removed one moved down by one.
+        this.readRecords('itemSlots', characterIdx).slice(0, ITEM_SLOT_COUNT).forEach(({index: other}, otherSlot) => {
+            if (other === index) {
+                this.writeRecord('itemSlots', otherSlot, {index: EMPTY_SLOT}, characterIdx)
+            } else if (other > index && other !== EMPTY_SLOT) {
+                this.writeRecord('itemSlots', otherSlot, {index: other - 1}, characterIdx)
+            }
+        })
+    }
+
+    #slot(characterIdx, slot) {
+        const entry = this.inventory(characterIdx)[slot]
+        if (!entry) {
+            throw new Error(`Invalid slot ${slot}`)
+        }
+        return entry
+    }
+
+    // --- Spells ---
+    // Types: 0 priest, 1 wizard, 2 innate. Levels are stored minus one (0 is a first level spell).
+
+    /**
+     * Memorizes one more copy of a spell. The memorized spells of each type and level are stored together,
+     * so the new one is inserted at the end of its group and the groups after it are shifted.
+     * @returns {boolean} False when the creature has no memorization entry for that type and level.
+     */
+    memorizeSpell(characterIdx, type, level, resource) {
+        const infos = this.readRecords('memorization', characterIdx)
+        const target = infos.findIndex(info => info.type === type && info.level === level)
+        if (target === -1) {
+            return false
+        }
+        const position = Math.min(infos[target].first + infos[target].count, this.count('memorizedSpells', characterIdx))
+        this.addRecord('memorizedSpells', {resource}, characterIdx, position)
+        infos.forEach((info, i) => {
+            if (i === target) {
+                this.writeRecord('memorization', i, {first: position - info.count, count: info.count + 1}, characterIdx)
+            } else if (info.first >= position) {
+                this.writeRecord('memorization', i, {first: info.first + 1}, characterIdx)
+            }
+        })
+        return true
+    }
+
+    /**
+     * Forgets one memorized copy of a spell.
+     * @returns {boolean} False when no copy of it is memorized at that type and level.
+     */
+    forgetSpell(characterIdx, type, level, resource) {
+        const infos = this.readRecords('memorization', characterIdx)
+        const memorized = this.readRecords('memorizedSpells', characterIdx)
+        const target = infos.findIndex(info => info.type === type && info.level === level)
+        if (target === -1) {
+            return false
+        }
+        const {first, count} = infos[target]
+        let position = -1
+        for (let i = Math.min(first + count, memorized.length) - 1; i >= first; i--) {
+            if (sameResource(memorized[i].resource, resource)) {
+                position = i
+                break
+            }
+        }
+        if (position === -1) {
+            return false
+        }
+        this.removeRecord('memorizedSpells', position, characterIdx)
+        infos.forEach((info, i) => {
+            if (i === target) {
+                this.writeRecord('memorization', i, {count: info.count - 1}, characterIdx)
+            } else if (info.first > position) {
+                this.writeRecord('memorization', i, {first: info.first - 1}, characterIdx)
+            }
+        })
+        return true
+    }
+
+    /** Removes a known spell and every memorized copy of it. */
+    removeKnownSpell(characterIdx, index) {
+        const {resource, type, level} = this.readRecord('knownSpells', index, characterIdx)
+        while (this.forgetSpell(characterIdx, type, level, resource)) {
+            // Keep forgetting.
+        }
+        this.removeRecord('knownSpells', index, characterIdx)
     }
 
     // --- Parsing ---
@@ -340,18 +486,20 @@ export class GamV20Editor {
      */
     #list(kind, characterIdx) {
         let list
-        if (kind === 'effects') {
+        if (Object.hasOwn(CRE_LISTS, kind)) {
             const character = this.#character(characterIdx)
-            const layout = EFFECT_LAYOUTS[this.#bytes[character.cre + CRE_EFFECTS_VERSION]]
+            const {pointer, counter, fixedCount} = CRE_LISTS[kind]
+            const layout = CRE_LISTS[kind].layout ?? EFFECT_LAYOUTS[this.#bytes[character.cre + CRE_EFFECTS_VERSION]]
             if (!layout) {
                 throw new Error('Unknown effect structure version')
             }
             list = {
                 layout,
                 character,
+                fixedCount,
                 base: character.cre,
-                pointer: character.cre + CRE_POINTERS.effects,
-                counter: character.cre + CRE_COUNTS.effects,
+                pointer: character.cre + pointer,
+                counter: counter === undefined ? undefined : character.cre + counter,
                 containerEnd: character.cre + character.creSize,
                 minOffset: CRE_HEADER_SIZE,
             }
@@ -370,7 +518,7 @@ export class GamV20Editor {
 
         const offset = this.#view.getUint32(list.pointer, true)
         list.start = list.base + offset
-        list.count = this.#view.getUint32(list.counter, true)
+        list.count = list.fixedCount ?? this.#view.getUint32(list.counter, true)
         list.isPlaced = offset >= list.minOffset && list.start <= list.containerEnd
         if (list.start + list.count * list.layout.size > list.containerEnd || (list.count > 0 && !list.isPlaced)) {
             list.count = 0 // Corrupt: show nothing rather than read out of bounds.
@@ -526,6 +674,9 @@ export class GamV20Editor {
 }
 
 const unsigned = size => 'u' + size * 8
+
+// Resource references are not case sensitive.
+const sameResource = (a, b) => a.toUpperCase() === b.toUpperCase()
 
 const isWritable = format => format in INTEGERS || ['x10', 'cstr', 'chars', 'resref'].includes(format)
 

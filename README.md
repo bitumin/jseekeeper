@@ -53,7 +53,8 @@ node tools/extract-game-data.mjs bg2ee="/path/to/Baldur's Gate II Enhanced Editi
 - `public/src/lib/GamV20Editor.js` reads and writes the GAM file (no DOM, also runs in Node). Fixed-size
   fields are edited in place; effects, global variables and journal entries can be added and removed.
 - `public/src/data/` holds the field offsets, record layouts and the game's ID tables.
-- `public/src/components/` holds the custom elements: `jsee-app`, `jsee-character`, `jsee-records`, `jsee-tabs`.
+- `public/src/components/` holds the custom elements: `jsee-app`, `jsee-character`, `jsee-records`,
+  `jsee-inventory`, `jsee-spells`, `jsee-tabs`.
 
 ## License
 

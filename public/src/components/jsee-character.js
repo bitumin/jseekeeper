@@ -1,5 +1,8 @@
 import './jsee-tabs.js'
 import './jsee-records.js'
+import './jsee-inventory.js'
+import './jsee-spells.js'
+import {loadCreatureNames} from '../lib/gameData.js'
 import {fields} from '../data/fields.js'
 import {portraits} from '../data/portraits.js'
 import {genders} from '../data/genders.js'
@@ -106,6 +109,8 @@ const SCRIPTS = [
     ['scriptDefault', 'Default', TEXT],
 ]
 
+const NO_STRING = 0xffffffff
+
 const MISC = [
     ['nonPcCharsName', 'Script Name', {input: 'wide-text-input', ...WIDE}],
     ['trackingTarget', 'Tracking Target', {input: 'wide-text-input', ...WIDE}],
@@ -166,6 +171,7 @@ export class JseeCharacter extends HTMLElement {
     #editor = null
     #index = 0
     #activeTab = 0
+    #names = {} // String reference -> creature name, once loaded
     #wired = false
 
     connectedCallback() {
@@ -231,7 +237,7 @@ export class JseeCharacter extends HTMLElement {
             return
         }
         const editor = this.#editor
-        const option = index => `<option value="${index}">${escapeHtml(editor.characterName(index) || `Character ${index + 1}`)}</option>`
+        const option = index => `<option value="${index}">${escapeHtml(this.#displayName(index))}</option>`
         const indexes = Array.from({length: editor.characterCount}, (_, index) => index)
         const others = indexes.slice(editor.partyCount)
         this.innerHTML = `
@@ -251,6 +257,8 @@ export class JseeCharacter extends HTMLElement {
                     <section data-label="Resistances" data-panel="resistances"></section>
                     <section data-label="Proficiencies" data-panel="proficiencies"></section>
                     <section data-label="Effects"><jsee-records class="effects-table"></jsee-records></section>
+                    <section data-label="Inventory"><jsee-inventory></jsee-inventory></section>
+                    <section data-label="Spells"><jsee-spells></jsee-spells></section>
                     <section data-label="Appearance" data-panel="appearance"></section>
                     <section data-label="Flags" data-panel="flags"></section>
                     <section data-label="Misc" data-panel="misc"></section>
@@ -275,13 +283,46 @@ export class JseeCharacter extends HTMLElement {
         this.querySelector('.character-selector').value = String(this.#index)
         this.querySelector('.effects-table').config = EFFECTS_TABLE
         this.#renderCharacter()
+
+        this.#names = {}
+        loadCreatureNames(editor).then(names => {
+            if (this.#editor === editor) {
+                this.#names = names
+                this.#renderNames()
+            }
+        })
+    }
+
+    /** Name of a string reference, when it is a creature name we know. */
+    #nameOf(strref) {
+        return strref === NO_STRING ? '' : this.#names[strref] ?? ''
+    }
+
+    #displayName(index) {
+        const editor = this.#editor
+        return editor.read('name', index) || this.#nameOf(editor.read('longName', index))
+            || editor.characterName(index) || `Character ${index + 1}`
+    }
+
+    /** Fills in everything that shows the name behind a string reference. */
+    #renderNames() {
+        for (const option of this.querySelectorAll('.character-selector option')) {
+            option.textContent = this.#displayName(Number(option.value))
+        }
+        for (const label of this.querySelectorAll('[data-name-of]')) {
+            label.textContent = this.#nameOf(this.#editor.read(label.dataset.nameOf, this.#index))
+        }
+        const name = this.querySelector('.character-name')
+        if (name.disabled) {
+            name.value = this.#displayName(this.#index)
+        }
     }
 
     #renderCharacter() {
         // Only player-made characters keep their name in the save; the others take it from the game's string table.
         const name = this.querySelector('.character-name')
         const ownName = this.#editor.read('name', this.#index)
-        name.value = this.#editor.characterName(this.#index)
+        name.value = this.#displayName(this.#index)
         name.disabled = ownName === ''
         if (ownName === '') {
             delete name.dataset.field
@@ -293,7 +334,10 @@ export class JseeCharacter extends HTMLElement {
         for (const panel of this.querySelectorAll('[data-panel]')) {
             this.#renderPanel(panel.dataset.panel)
         }
-        this.querySelector('.effects-table').source = {editor: this.#editor, character: this.#index}
+        const source = {editor: this.#editor, character: this.#index}
+        this.querySelector('.effects-table').source = source
+        this.querySelector('jsee-inventory').source = source
+        this.querySelector('jsee-spells').source = source
     }
 
     #renderPanel(name) {
@@ -364,6 +408,7 @@ export class JseeCharacter extends HTMLElement {
         control.value = String(this.#editor.read(fieldId, this.#index))
         if (written) {
             this.#notify(fieldId)
+            this.#renderNames()
         }
     }
 
@@ -479,7 +524,6 @@ export class JseeCharacter extends HTMLElement {
     #characteristicsPanel() {
         const flags = this.#editor.read('creatureFlags', this.#index)
         const originalClass = Object.keys(originalClasses).find(bit => isBitSet(flags, Number(bit))) ?? ''
-        // TODO: name of the strongest kill (needs dialog.tlk).
         return `<div class="field-grid characteristics-grid" style="--columns: 1">
                     ${CHARACTERISTICS.map(row => this.#select(row)).join('')}
                     <div class="field-row">
@@ -492,10 +536,8 @@ export class JseeCharacter extends HTMLElement {
                 <fieldset class="kill-stats">
                     <legend>Kill Stats</legend>
                     <div class="field-grid" style="--columns: 1">
-                        <div class="field-row">
-                            <label class="long-label" for="strongest-kill">Strongest Kill</label>
-                            <input id="strongest-kill" class="long-input" type="text" disabled>
-                        </div>
+                        ${this.#field(['strongestKillName', 'Strongest Kill', {...LONG, ...WIDE}])}
+                        <div class="field-row name-of"><span data-name-of="strongestKillName">${escapeHtml(this.#nameOf(this.#editor.read('strongestKillName', this.#index)))}</span></div>
                         ${KILL_STATS.map(([id, label, options]) => this.#field([id, label, {...options, ...WIDE}])).join('')}
                     </div>
                 </fieldset>`
@@ -549,6 +591,13 @@ export class JseeCharacter extends HTMLElement {
     #miscPanel() {
         return this.#fieldset('Scripts', 'scripts', SCRIPTS)
             + `<div class="field-grid misc-grid" style="--columns: 1">${MISC.map(row => this.#field(row)).join('')}</div>`
+            + `<fieldset class="name-references">
+                   <legend>Name (string references)</legend>
+                   <div class="field-grid" style="--columns: 2">
+                       ${this.#field(['longName', 'Name', LONG])}<span data-name-of="longName">${escapeHtml(this.#nameOf(this.#editor.read('longName', this.#index)))}</span>
+                       ${this.#field(['shortName', 'Tooltip', LONG])}<span data-name-of="shortName">${escapeHtml(this.#nameOf(this.#editor.read('shortName', this.#index)))}</span>
+                   </div>
+               </fieldset>`
     }
 }
 

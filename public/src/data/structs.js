@@ -74,3 +74,59 @@ export const JOURNAL_ENTRY = {
     },
     defaults: {readBy: 0xff, location: 0xff},
 }
+
+// --- Creature inventory and spell book ---
+
+export const ITEM = {
+    size: 20,
+    fields: {
+        resource: [0x00, 'resref', 8],
+        expiration: [0x08, 'u16'],
+        charges1: [0x0a, 'u16'], // Quantity, for stackable items
+        charges2: [0x0c, 'u16'],
+        charges3: [0x0e, 'u16'],
+        flags: [0x10, 'u32'], // Bit 0 identified, 1 unstealable, 2 stolen, 3 undroppable
+    },
+    defaults: {flags: 1},
+}
+
+// One word per slot: index into the items of the creature, or 0xFFFF when empty.
+// The last two words are not slots: they hold the selected weapon and its ability.
+export const ITEM_SLOT = {
+    size: 2,
+    fields: {index: [0x00, 'u16']},
+}
+export const ITEM_SLOT_COUNT = 38
+export const ITEM_SLOT_WORDS = 40
+export const EMPTY_SLOT = 0xffff
+
+export const KNOWN_SPELL = {
+    size: 12,
+    fields: {
+        resource: [0x00, 'resref', 8],
+        level: [0x08, 'u16'], // Spell level minus one
+        type: [0x0a, 'u16'], // 0 priest, 1 wizard, 2 innate
+    },
+}
+
+// One per spell type and level: how many spells fit, and which slice of the memorized spells belongs to it.
+export const MEMORIZATION = {
+    size: 16,
+    fields: {
+        level: [0x00, 'u16'], // Spell level minus one
+        slots: [0x02, 'u16'],
+        slotsAfterEffects: [0x04, 'u16'],
+        type: [0x06, 'u16'],
+        first: [0x08, 'u32'],
+        count: [0x0c, 'u32'],
+    },
+}
+
+export const MEMORIZED_SPELL = {
+    size: 12,
+    fields: {
+        resource: [0x00, 'resref', 8],
+        flags: [0x08, 'u32'], // Bit 0: memorized (clear once cast)
+    },
+    defaults: {flags: 1},
+}

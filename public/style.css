@@ -589,3 +589,89 @@ dialog .window-body {
 .site-footer a {
     color: #fff;
 }
+
+/* --- Inventory and spells --- */
+
+jsee-inventory,
+jsee-spells {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    height: calc(100% - 10px);
+}
+
+.records-panel th[scope="row"] {
+    padding: 0 6px;
+    border: solid var(--grid-line);
+    border-width: 0 1px 1px 0;
+    background: var(--surface);
+    font-weight: normal;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.records-panel tr.empty-slot input:disabled,
+.records-panel tr.empty-slot .record-check label {
+    visibility: hidden;
+}
+
+.records-panel td.record-check {
+    padding: 0 8px;
+    text-align: center;
+}
+
+.records-panel td.record-number {
+    padding: 0 6px;
+    text-align: right;
+}
+
+.records-panel td.record-stepper {
+    padding: 0 4px;
+    white-space: nowrap;
+}
+
+.record-stepper > button {
+    min-width: 0;
+    min-height: 0;
+    padding: 0 6px;
+}
+
+.record-stepper > span {
+    display: inline-block;
+    min-width: 20px;
+    text-align: center;
+}
+
+.spell-slots {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.spell-slots label,
+.records-toolbar label {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+
+.name-of {
+    min-height: 14px;
+    padding-left: 86px;
+    color: #404040;
+}
+
+.name-references {
+    align-self: flex-start;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
