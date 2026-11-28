@@ -154,7 +154,7 @@ const escapeHtml = text => String(text).replace(/[&<>"']/g, char => `&#${char.ch
 
 const isBitSet = (flags, bit) => Math.floor(flags / 2 ** bit) % 2 === 1
 
-const portraitUrl = name => `/portraits/${knownPortraits.has(name) ? name : UNKNOWN_PORTRAIT}.png`
+const portraitUrl = name => `/portraits/${knownPortraits.has(name) ? name : UNKNOWN_PORTRAIT}.webp`
 
 /**
  * <jsee-character> edits the characters of a save, in the party or not: `element.editor = new GamV20Editor(...)`.

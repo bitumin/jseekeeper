@@ -3,21 +3,177 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width,initial-scale=1">
-	<meta name="description" content="JSEE Keeper is a save-game editor for Baldur's Gate 2 (BG2), Baldur's Gate 2: Throne of Baal (BG2: ToB) and Baldur's Gate 2: Enhanced Edition (BG2: EE), written in javascript for the browser. This tool is based on the classic Keeper editors for Windows.">
-	<meta name="keywords" content="JSEE Keeper, Dale Keeper, EE Keeper, Gate Keeper, Save game editor, Save-game editor, Hex editor, Baldur's Gate 2, Throne of Baal, Baldur's Gate 2 Enhanced Edition, Role-Playing, Development, Free Software">
 
-	<title>JSEE Keeper</title>
+	<title>JSEE Keeper – Baldur's Gate 2 Save Game Editor in Your Browser</title>
+	<meta name="description" content="Free online save game editor for Baldur's Gate 2 and the Enhanced Editions. Edit stats, proficiencies, effects, gold and variables in your browser, on any OS.">
+	<link rel="canonical" href="https://jseekeeper.pages.dev/">
+	<meta name="theme-color" content="#008080">
+
+	<meta property="og:type" content="website">
+	<meta property="og:site_name" content="JSEE Keeper">
+	<meta property="og:title" content="JSEE Keeper – Baldur's Gate 2 Save Game Editor in Your Browser">
+	<meta property="og:description" content="Edit Baldur's Gate 2 and Enhanced Edition saved games online: abilities, proficiencies, effects, party gold, global variables and more. Nothing is uploaded.">
+	<meta property="og:url" content="https://jseekeeper.pages.dev/">
+	<meta property="og:image" content="https://jseekeeper.pages.dev/icon-512x512.png">
+	<meta property="og:image:width" content="512">
+	<meta property="og:image:height" content="512">
+	<meta property="og:image:alt" content="JSEE Keeper icon">
+	<meta name="twitter:card" content="summary">
 
 	<link rel="icon" type="image/png" href="/favicon.png">
+	<link rel="apple-touch-icon" href="/icon-192x192.png">
 	<link rel="manifest" href="/manifest.json">
 
-	<link rel="stylesheet" href="https://unpkg.com/98.css@0.1.21/dist/98.css">
+	<link rel="preload" href="/vendor/98.css/ms_sans_serif.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="stylesheet" href="/vendor/98.css/98.css">
 	<link rel="stylesheet" href="/style.css">
 
 	<script type="module" src="/src/main.js"></script>
+	<!-- modulepreload:start -->
+	<link rel="modulepreload" href="/src/components/jsee-app.js">
+	<link rel="modulepreload" href="/src/components/jsee-character.js">
+	<link rel="modulepreload" href="/src/components/jsee-records.js">
+	<link rel="modulepreload" href="/src/components/jsee-tabs.js">
+	<link rel="modulepreload" href="/src/data/alignments.js">
+	<link rel="modulepreload" href="/src/data/animations.js">
+	<link rel="modulepreload" href="/src/data/classes.js">
+	<link rel="modulepreload" href="/src/data/creatureFlags.js">
+	<link rel="modulepreload" href="/src/data/eas.js">
+	<link rel="modulepreload" href="/src/data/fields.js">
+	<link rel="modulepreload" href="/src/data/genders.js">
+	<link rel="modulepreload" href="/src/data/kits.js">
+	<link rel="modulepreload" href="/src/data/opcodes.js">
+	<link rel="modulepreload" href="/src/data/portraits.js">
+	<link rel="modulepreload" href="/src/data/proficiencies.js">
+	<link rel="modulepreload" href="/src/data/races.js">
+	<link rel="modulepreload" href="/src/data/states.js">
+	<link rel="modulepreload" href="/src/data/structs.js">
+	<link rel="modulepreload" href="/src/lib/GamV20Editor.js">
+	<link rel="modulepreload" href="/src/lib/storage.js">
+	<link rel="modulepreload" href="/src/utils/time.js">
+	<!-- modulepreload:end -->
+
+	<script type="application/ld+json">
+	{
+		"@context": "https://schema.org",
+		"@graph": [
+			{
+				"@type": "WebApplication",
+				"@id": "https://jseekeeper.pages.dev/#app",
+				"name": "JSEE Keeper",
+				"url": "https://jseekeeper.pages.dev/",
+				"description": "Save game editor for Baldur's Gate 2, Throne of Bhaal and the Enhanced Editions that runs in the browser.",
+				"applicationCategory": "GameApplication",
+				"applicationSubCategory": "Save game editor",
+				"operatingSystem": "Any",
+				"browserRequirements": "Requires JavaScript and a current browser",
+				"softwareVersion": "2.1.0",
+				"isAccessibleForFree": true,
+				"license": "https://www.gnu.org/licenses/gpl-3.0.html",
+				"image": "https://jseekeeper.pages.dev/icon-512x512.png",
+				"offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+			},
+			{
+				"@type": "FAQPage",
+				"mainEntity": [
+					{
+						"@type": "Question",
+						"name": "Is my saved game uploaded anywhere?",
+						"acceptedAnswer": {"@type": "Answer", "text": "No. The file is read and edited inside your browser. Nothing is sent to a server, and the editor keeps working offline once the page has loaded."}
+					},
+					{
+						"@type": "Question",
+						"name": "Does it work on Mac and Linux?",
+						"acceptedAnswer": {"@type": "Answer", "text": "Yes. JSEE Keeper is a web page, so it runs on macOS, Linux, Windows and anything else with a current browser, with nothing to install."}
+					},
+					{
+						"@type": "Question",
+						"name": "Which file do I open?",
+						"acceptedAnswer": {"@type": "Answer", "text": "Open the BALDUR.gam file inside the folder of the save you want to edit. When you are done, press Save and put the downloaded file back in that folder, replacing the original."}
+					},
+					{
+						"@type": "Question",
+						"name": "Can an edited save break my game?",
+						"acceptedAnswer": {"@type": "Answer", "text": "It can, as with any save editor. Keep a copy of the original BALDUR.gam before replacing it, so you can go back."}
+					}
+				]
+			}
+		]
+	}
+	</script>
 </head>
 <body>
-	<jsee-app version="2.0.0"></jsee-app>
-	<noscript>JSEE Keeper needs JavaScript to open and edit saved games.</noscript>
+	<main class="app-frame">
+		<jsee-app version="2.1.0"></jsee-app>
+	</main>
+
+	<article id="about" class="window about">
+		<div class="title-bar">
+			<div class="title-bar-text">About JSEE Keeper</div>
+		</div>
+		<div class="window-body">
+			<h1>JSEE Keeper: a Baldur's Gate 2 save game editor for your browser</h1>
+			<p>JSEE Keeper edits the saved games of <strong>Baldur's Gate II</strong>, <strong>Throne of Bhaal</strong>
+				and the <strong>Enhanced Editions</strong> straight from a web page. It follows the classic Keeper
+				editors for Windows (Shadow Keeper, EE Keeper), but needs no installation and runs on macOS, Linux
+				and Windows alike. It is free software under the GPL.</p>
+			<noscript><p><strong>JSEE Keeper needs JavaScript to open and edit saved games.</strong></p></noscript>
+
+			<h2>How to edit a saved game</h2>
+			<ol>
+				<li>Find the folder of the save you want to change (see below) and make a copy of its <code>BALDUR.gam</code> file.</li>
+				<li>Press <em>Open</em> and pick that <code>BALDUR.gam</code>, or drop it on the editor.</li>
+				<li>Change what you want. Every character of the save is in the list under the portrait.</li>
+				<li>Press <em>Save</em> and move the downloaded file into the save folder, replacing the original.</li>
+			</ol>
+
+			<h2>What you can edit</h2>
+			<ul>
+				<li><strong>Abilities:</strong> strength, dexterity and the other ability scores, hit points, armour class, THAC0, experience, levels, morale and thief skills.</li>
+				<li><strong>Characteristics:</strong> gender, race, alignment, class, kit, racial enemy and the original class of dual-classed characters.</li>
+				<li><strong>Resistances and saving throws</strong>, and armour class modifiers.</li>
+				<li><strong>Weapon proficiencies:</strong> add, remove or change the stars of any proficiency and fighting style.</li>
+				<li><strong>Effects:</strong> the list of permanent and temporary effects on a character.</li>
+				<li><strong>Appearance:</strong> portrait, animation and colours.</li>
+				<li><strong>Flags and scripts:</strong> state flags, creature flags and the AI scripts a character uses.</li>
+				<li><strong>Party:</strong> gold and reputation, and the characters that are waiting outside the party.</li>
+				<li><strong>Game:</strong> global variables and journal entries.</li>
+			</ul>
+
+			<h2>Where are my saved games?</h2>
+			<p>Each save is a folder that contains a <code>BALDUR.gam</code> file. For Baldur's Gate II: Enhanced Edition the folders are in:</p>
+			<ul>
+				<li><strong>Windows:</strong> <code>Documents\Baldur's Gate II - Enhanced Edition\save</code></li>
+				<li><strong>macOS:</strong> <code>~/Documents/Baldur's Gate II - Enhanced Edition/save</code></li>
+				<li><strong>Linux:</strong> <code>~/.local/share/Baldur's Gate II - Enhanced Edition/save</code></li>
+			</ul>
+			<p>The original Baldur's Gate II keeps them in the <code>save</code> folder of the game's installation directory.</p>
+
+			<h2>Supported games</h2>
+			<p>JSEE Keeper reads saved games in the <code>GAME V2.0</code> format. It is tested with
+				Baldur's Gate II: Enhanced Edition. Baldur's Gate: Enhanced Edition, Siege of Dragonspear,
+				Icewind Dale: Enhanced Edition and the original Baldur's Gate II with Throne of Bhaal use the same
+				format, but have seen less testing. The first Baldur's Gate, the original Icewind Dale games and
+				Planescape: Torment use other formats and are not supported.</p>
+
+			<h2>Questions</h2>
+			<dl>
+				<dt>Is my saved game uploaded anywhere?</dt>
+				<dd>No. The file is read and edited inside your browser. Nothing is sent to a server, and the editor keeps working offline once the page has loaded.</dd>
+				<dt>Does it work on Mac and Linux?</dt>
+				<dd>Yes. JSEE Keeper is a web page, so it runs on macOS, Linux, Windows and anything else with a current browser, with nothing to install.</dd>
+				<dt>Which file do I open?</dt>
+				<dd>Open the <code>BALDUR.gam</code> file inside the folder of the save you want to edit. When you are done, press Save and put the downloaded file back in that folder, replacing the original.</dd>
+				<dt>Can an edited save break my game?</dt>
+				<dd>It can, as with any save editor. Keep a copy of the original <code>BALDUR.gam</code> before replacing it, so you can go back.</dd>
+			</dl>
+		</div>
+	</article>
+
+	<footer class="site-footer">
+		JSEE Keeper is free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="license">GPL-3.0</a>.
+		<a href="https://github.com/bitumin/jseekeeper-source">Source code</a>.
+		Not affiliated with Beamdog, BioWare or Wizards of the Coast.
+	</footer>
 </body>
 </html>

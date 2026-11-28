@@ -30,8 +30,9 @@ const JOURNAL_TABLE = {
     note: 'The text of an entry lives in the game\u2019s dialog.tlk; the save only keeps its reference number.',
 }
 
+// Decoration only: the windows cannot be minimized, maximized or closed.
 const windowControls = `
-    <div class="title-bar-controls">
+    <div class="title-bar-controls" aria-hidden="true">
         <button aria-label="Minimize" tabindex="-1"></button>
         <button aria-label="Maximize" tabindex="-1"></button>
         <button aria-label="Close" tabindex="-1"></button>
@@ -57,16 +58,28 @@ export class JseeApp extends HTMLElement {
                     ${windowControls}
                 </div>
                 <div class="toolbar">
-                    ${['File', 'Edit', 'View', 'Tools', 'Settings', 'Window', 'Help'].map(menu => `<button disabled>${menu}</button>`).join('')}
-                </div>
-                <div class="toolbar-separator"></div>
-                <div class="toolbar icons-toolbar">
                     <input data-ref="fileInput" type="file" accept=".gam" hidden>
-                    <button data-ref="open" class="open-button" aria-label="Open saved game" title="Open BALDUR.gam"></button>
-                    <button data-ref="save" class="save-button" aria-label="Save" title="Download the edited file" disabled></button>
+                    <button data-ref="open" title="Open a BALDUR.gam file"><span class="toolbar-icon open-icon"></span>Open&hellip;</button>
+                    <button data-ref="save" title="Download the edited file" disabled><span class="toolbar-icon save-icon"></span>Save</button>
+                    <a class="toolbar-link" href="#about">Help</a>
                 </div>
                 <div class="window-body">
                     <div class="workspace sunken">
+                        <div data-ref="welcome" class="window welcome-window">
+                            <div class="title-bar">
+                                <div class="title-bar-text"><span class="logo"></span> Welcome</div>
+                                ${windowControls}
+                            </div>
+                            <div class="window-body">
+                                <p><strong>Open a saved game to start.</strong></p>
+                                <p>Pick the <code>BALDUR.gam</code> file inside the folder of the save you want to edit,
+                                   or drop it anywhere on this window.</p>
+                                <p>The file is read and edited in your browser and is never uploaded.
+                                   <em>Save</em> downloads the edited copy: put it back in the save folder,
+                                   and keep the original somewhere safe first.</p>
+                                <p><button data-ref="welcomeOpen" class="default">Open saved game&hellip;</button></p>
+                            </div>
+                        </div>
                         <div data-ref="document" class="window inner-window" hidden>
                             <div class="title-bar">
                                 <div class="title-bar-text"><span class="logo"></span> <span data-ref="filename"></span></div>
@@ -106,6 +119,19 @@ export class JseeApp extends HTMLElement {
         this.querySelector('.game-tabs').active = prefs.getInt('gameTab')
 
         this.#refs.open.addEventListener('click', () => this.#refs.fileInput.click())
+        this.#refs.welcomeOpen.addEventListener('click', () => this.#refs.fileInput.click())
+        this.addEventListener('dragover', event => {
+            if (event.dataTransfer?.types.includes('Files')) {
+                event.preventDefault()
+            }
+        })
+        this.addEventListener('drop', event => {
+            const [file] = event.dataTransfer?.files ?? []
+            if (file) {
+                event.preventDefault()
+                this.loadFile(file)
+            }
+        })
         this.#refs.fileInput.addEventListener('change', event => {
             const [file] = event.target.files
             if (file) {
@@ -193,6 +219,7 @@ export class JseeApp extends HTMLElement {
         this.#refs.character.activeTab = tab
         this.#refs.variables.source = {editor}
         this.#refs.journal.source = {editor}
+        this.#refs.welcome.hidden = true
         this.#refs.document.hidden = false
         this.#refs.game.hidden = false
         this.#refs.save.disabled = false

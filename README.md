@@ -29,7 +29,15 @@ npm test
 
 ## Deploying
 
-Publish the contents of `public/` to any static host.
+Publish the contents of `public/` to any static host. `public/_headers` sets caching and security headers
+on Cloudflare Pages. The canonical URL, sitemap and social tags point at `https://jseekeeper.pages.dev/`;
+change them in `public/index.html`, `public/sitemap.xml` and `public/robots.txt` if the site moves.
+
+After adding or removing a JavaScript module, refresh the preload list of `index.html`:
+
+```bash
+npm run preloads
+```
 
 ## Layout
 

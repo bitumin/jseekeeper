@@ -1,12 +1,13 @@
 {
   "name": "jseekeeper",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "sirv public --dev --port 8080",
     "start": "sirv public --port 8080",
-    "test": "node --test"
+    "test": "node --test",
+    "preloads": "node tools/update-preloads.mjs"
   },
   "devDependencies": {
     "sirv-cli": "^3.0.1"

@@ -1,8 +1,33 @@
-/* Layout on top of 98.css. Sizes are fixed on purpose: the app mimics a classic 800x600 desktop program. */
+/* Layout on top of 98.css. The app window has a fixed width on purpose: it mimics a classic desktop program. */
+
+:root {
+    --desktop: #008080;
+    --surface: #c0c0c0;
+    --grid-line: #d4d0c8;
+    --selection: #000080;
+}
+
+html {
+    background: var(--desktop);
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    align-items: center;
+    margin: 0;
+    padding: 16px 8px 32px;
+}
+
+/* Narrow screens scroll the app sideways instead of the whole page. */
+.app-frame {
+    max-width: 100%;
+    overflow-x: auto;
+}
 
 jsee-app {
     display: block;
-    text-align: center;
 }
 
 jsee-character,
@@ -38,9 +63,7 @@ jsee-tabs {
 }
 
 .outer-window {
-    display: inline-block;
     width: 920px;
-    text-align: left;
 }
 
 .inner-window {
@@ -57,8 +80,27 @@ jsee-tabs {
 }
 
 .workspace {
-    min-height: 700px;
+    min-height: 420px;
     background: #808080;
+}
+
+.welcome-window {
+    width: 420px;
+    margin: 60px auto;
+}
+
+.welcome-window .window-body {
+    margin: 12px 14px;
+    line-height: 1.5;
+}
+
+.welcome-window p {
+    margin: 0 0 10px;
+}
+
+.welcome-window p:last-child {
+    margin: 16px 0 4px;
+    text-align: center;
 }
 
 .document-body {
@@ -75,48 +117,44 @@ jsee-tabs {
     line-height: 23px;
 }
 
-/* --- Toolbars --- */
+/* --- Toolbar --- */
 
 .toolbar {
-    padding-left: 4px;
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    padding: 3px 4px;
 }
 
 .toolbar > button {
-    min-width: unset;
-    padding: 0 5px;
-    box-shadow: none;
-}
-
-.toolbar-separator {
-    height: 5px;
-    box-shadow: inset -1px -1px #fff, inset 0 1px grey, inset 1px -2px grey, inset 2px 2px #fff;
-    clip-path: inset(0 2px 2px 2px);
-}
-
-.icons-toolbar {
     display: flex;
-    gap: 2px;
-    height: 21px;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+    padding: 0 8px 0 4px;
 }
 
-.icons-toolbar > button {
-    width: 23px;
-    height: 24px;
-    margin-top: -3px;
-    padding: 0;
+.toolbar-icon {
+    width: 20px;
+    height: 20px;
     background: center / contain no-repeat;
 }
 
-.icons-toolbar > button:disabled {
-    opacity: 0.5;
+button:disabled > .toolbar-icon {
+    opacity: 0.4;
 }
 
-.icons-toolbar > .open-button {
+.open-icon {
     background-image: url("/open.png");
 }
 
-.icons-toolbar > .save-button {
+.save-icon {
     background-image: url("/save.png");
+}
+
+.toolbar-link {
+    margin-left: auto;
+    padding: 0 6px;
 }
 
 /* --- Character window --- */
@@ -330,12 +368,59 @@ jsee-records {
     min-height: 0;
 }
 
-.records-panel table {
-    width: 100%;
+.records-panel {
+    background: var(--surface);
 }
 
+.records-panel table {
+    width: 100%;
+    background: #fff;
+}
+
+/* Cells look like a grid control: flat editors separated by lines, highlighted while edited. */
 .records-panel td {
-    padding: 1px 4px;
+    padding: 0;
+    border: solid var(--grid-line);
+    border-width: 0 1px 1px 0;
+}
+
+.records-panel td > input,
+.records-panel td > select {
+    box-sizing: border-box;
+    width: 100%;
+    height: 20px;
+    border: 0;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.records-panel td > select {
+    padding-right: 20px;
+}
+
+.records-panel tbody tr:nth-child(even) {
+    background: #f4f2ec;
+}
+
+.records-panel tbody tr:focus-within {
+    background: #fffbd6;
+}
+
+.records-panel td > input:focus,
+.records-panel td > select:focus {
+    outline: 1px solid var(--selection);
+    outline-offset: -1px;
+}
+
+.records-panel td.record-description {
+    padding: 0 6px;
+    color: #404040;
+}
+
+.records-panel td:last-child {
+    width: 1%;
+    padding: 0 2px;
+    text-align: center;
 }
 
 .record-description {
@@ -358,8 +443,8 @@ jsee-records {
     width: 56px;
 }
 
-.records-panel select {
-    max-width: 140px;
+.records-panel td > select {
+    min-width: 160px;
 }
 
 .effects-table .text-input {
@@ -426,7 +511,7 @@ dialog .window-body {
     max-height: 380px;
     padding: 6px;
     overflow-y: auto;
-    background: #fff;
+    background: #404040;
 }
 
 .portrait-option {
@@ -437,6 +522,70 @@ dialog .window-body {
 }
 
 .portrait-option.active {
-    outline: 2px solid #000080;
+    outline: 2px solid #ffd700;
     outline-offset: 1px;
+}
+
+/* --- About (static content, also readable without JavaScript) --- */
+
+.about {
+    box-sizing: border-box;
+    width: 920px;
+    max-width: 100%;
+}
+
+.about .window-body {
+    margin: 12px 16px 16px;
+    /* Long text reads better in a regular font than in the pixel font of the controls. */
+    font: 13px/1.6 Tahoma, Verdana, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: auto;
+}
+
+.about h1 {
+    margin: 0 0 8px;
+    font-size: 18px;
+}
+
+.about h2 {
+    margin: 18px 0 4px;
+    font-size: 14px;
+}
+
+.about p,
+.about ul,
+.about ol,
+.about dl {
+    max-width: 78ch;
+    margin: 0 0 8px;
+}
+
+.about li {
+    margin-bottom: 2px;
+}
+
+.about dt {
+    margin-top: 8px;
+    font-weight: bold;
+}
+
+.about dd {
+    margin: 0;
+}
+
+.about code {
+    padding: 0 3px;
+    background: #dfdfdf;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.site-footer {
+    color: #fff;
+    font-size: 11px;
+    text-align: center;
+}
+
+.site-footer a {
+    color: #fff;
 }

@@ -1,8 +1,8 @@
 {
-    "name": "jsee-keeper",
-    "short_name": "jsee-keeper",
-    "theme_color": "#342a5b",
-    "background_color": "#342a5b",
+    "name": "JSEE Keeper",
+    "short_name": "JSEE Keeper",
+    "theme_color": "#008080",
+    "background_color": "#008080",
     "display": "standalone",
     "scope": "/",
     "start_url": "/",
@@ -27,5 +27,7 @@
             "sizes": "512x512",
             "type": "image/png"
         }
-    ]
+    ],
+    "description": "Save game editor for Baldur's Gate 2 and the Enhanced Editions, in your browser.",
+    "lang": "en"
 }
