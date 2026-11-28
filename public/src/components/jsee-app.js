@@ -32,7 +32,7 @@ const JOURNAL_TABLE = {
     note: 'The text of an entry lives in the game\u2019s dialog.tlk; the save only keeps its reference number.',
 }
 
-const SOURCE_URL = 'https://github.com/bitumin/jseekeeper-source'
+const SOURCE_URL = 'https://github.com/bitumin/jseekeeper'
 const SMALL_SCREEN_WIDTH = 940 // Below this the character window does not fit, so it opens maximized.
 
 /**
