@@ -8,11 +8,16 @@ import {classes} from '../data/classes.js'
 import {kits} from '../data/kits.js'
 import {eas} from '../data/eas.js'
 import {proficiencies} from '../data/proficiencies.js'
+import {animations} from '../data/animations.js'
+import {states} from '../data/states.js'
+import {creatureFlags, originalClasses} from '../data/creatureFlags.js'
 
 const knownPortraits = new Set(portraits)
+const UNKNOWN_PORTRAIT = 'UNKOWNM'
 
 const LONG = {input: 'long-input'}
 const WIDE = {label: 'long-label'}
+const TEXT = {input: 'text-input'}
 
 // Each row of the abilities grid has three cells: a field, the three class levels or nothing.
 const LEVELS = Symbol('levels')
@@ -81,7 +86,44 @@ const AC_MODIFIERS = [
     ['acPiercing', 'Piercing'],
 ]
 
+const COLOURS = [
+    ['hairColour', 'Hair'],
+    ['skinColour', 'Skin'],
+    ['majorColour', 'Clothing Major'],
+    ['minorColour', 'Clothing Minor'],
+    ['armorColour', 'Armor'],
+    ['leatherColour', 'Leather'],
+    ['metalColour', 'Metal'],
+]
+
+const SCRIPTS = [
+    ['scriptOverride', 'Override', TEXT],
+    ['scriptClass', 'Class', TEXT],
+    ['scriptRace', 'Race', TEXT],
+    ['scriptGeneral', 'General', TEXT],
+    ['scriptDefault', 'Default', TEXT],
+]
+
+const MISC = [
+    ['nonPcCharsName', 'Script Name', {input: 'wide-text-input', ...WIDE}],
+    ['trackingTarget', 'Tracking Target', {input: 'wide-text-input', ...WIDE}],
+    ['trackingSkill', 'Tracking Skill', WIDE],
+    ['turnUndead', 'Turn Undead Level', WIDE],
+    ['loreLevel', 'Lore', WIDE],
+    ['luck', 'Luck', WIDE],
+]
+
+// STATE.IDS also names combinations of bits; only the single bits can be ticked.
+const STATE_FLAGS = Object.entries(states)
+    .map(([value, name]) => [Math.log2(Number(value)), name.replace(/^STATE_/, '')])
+    .filter(([bit]) => Number.isInteger(bit))
+    .map(([bit, name]) => [bit, name.charAt(0) + name.slice(1).toLowerCase().replaceAll('_', ' ')])
+
 const escapeHtml = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
+
+const isBitSet = (flags, bit) => Math.floor(flags / 2 ** bit) % 2 === 1
+
+const portraitUrl = name => `/portraits/${knownPortraits.has(name) ? name : UNKNOWN_PORTRAIT}.png`
 
 /**
  * <jsee-character> edits the party members of a save: `element.editor = new GamV20Editor(...)`.
@@ -106,6 +148,7 @@ export class JseeCharacter extends HTMLElement {
                 this.#switchTo(Number(event.target.value))
             }
         })
+        this.addEventListener('click', event => this.#onClick(event))
         this.addEventListener('tabchange', event => {
             this.#activeTab = event.detail.index
         })
@@ -160,9 +203,9 @@ export class JseeCharacter extends HTMLElement {
         this.innerHTML = `
             <div class="character-window">
                 <div class="portrait-column">
-                    <input class="character-name" type="text" aria-label="Name" disabled>
+                    <input class="character-name" type="text" aria-label="Name" maxlength="${fields.name.size - 1}" autocomplete="off">
                     <div class="portrait"></div>
-                    <button class="change-portrait" disabled>Change Portrait</button>
+                    <button class="change-portrait" data-action="change-portrait">Change Portrait</button>
                     <input class="character-selector has-box-indicator" type="range" aria-label="Party member"
                            min="0" step="1" max="${Math.max(1, count - 1)}" value="${this.#index}" ${count < 2 ? 'disabled' : ''}>
                 </div>
@@ -171,29 +214,63 @@ export class JseeCharacter extends HTMLElement {
                     <section data-label="Characteristics" data-panel="characteristics"></section>
                     <section data-label="Resistances" data-panel="resistances"></section>
                     <section data-label="Proficiencies" data-panel="proficiencies"></section>
+                    <section data-label="Appearance" data-panel="appearance"></section>
+                    <section data-label="Flags" data-panel="flags"></section>
+                    <section data-label="Misc" data-panel="misc"></section>
                 </jsee-tabs>
-            </div>`
+            </div>
+            <dialog class="window portrait-dialog" aria-label="Change Portrait">
+                <div class="title-bar">
+                    <div class="title-bar-text">Change Portrait</div>
+                    <div class="title-bar-controls"><button aria-label="Close" data-action="close-dialog"></button></div>
+                </div>
+                <div class="window-body">
+                    <div class="portrait-grid sunken">
+                        ${portraits.filter(name => name !== UNKNOWN_PORTRAIT).map(name => `
+                            <button class="portrait-option" data-portrait="${name}" title="${name}">
+                                <img src="${portraitUrl(name)}" alt="${name}" loading="lazy" width="55" height="86">
+                            </button>`).join('')}
+                    </div>
+                    <p class="dialog-note">Sets the small and the large portrait. Only portraits that ship with the game are listed.</p>
+                </div>
+            </dialog>`
         this.#activeTab = this.querySelector('jsee-tabs').active
         this.#renderCharacter()
     }
 
     #renderCharacter() {
-        this.querySelector('.character-name').value = this.#editor.characterName(this.#index)
-        this.querySelector('.portrait').style.backgroundImage = `url("${this.#portraitUrl()}")`
+        // Only player-made characters keep their name in the save; the others take it from the game's string table.
+        const name = this.querySelector('.character-name')
+        const ownName = this.#editor.read('name', this.#index)
+        name.value = this.#editor.characterName(this.#index)
+        name.disabled = ownName === ''
+        if (ownName === '') {
+            delete name.dataset.field
+        } else {
+            name.dataset.field = 'name'
+        }
+        this.#renderPortrait()
+
         const panels = {
             abilities: this.#abilitiesPanel(),
             characteristics: this.#characteristicsPanel(),
             resistances: this.#resistancesPanel(),
             proficiencies: this.#proficienciesPanel(),
+            appearance: this.#appearancePanel(),
+            flags: this.#flagsPanel(),
+            misc: this.#miscPanel(),
         }
         for (const [name, html] of Object.entries(panels)) {
             this.querySelector(`[data-panel="${name}"]`).innerHTML = html
         }
     }
 
-    #portraitUrl() {
+    #renderPortrait() {
         const portrait = this.#editor.read('mediumPortrait', this.#index).toUpperCase()
-        return `/portraits/${knownPortraits.has(portrait) ? portrait : 'UNKOWNM'}.png`
+        this.querySelector('.portrait').style.backgroundImage = `url("${portraitUrl(portrait)}")`
+        for (const option of this.querySelectorAll('.portrait-option')) {
+            option.classList.toggle('active', option.dataset.portrait === portrait)
+        }
     }
 
     #switchTo(index) {
@@ -206,8 +283,25 @@ export class JseeCharacter extends HTMLElement {
         this.dispatchEvent(new CustomEvent('characterchange', {bubbles: true, detail: {index}}))
     }
 
+    #notify(field) {
+        this.dispatchEvent(new CustomEvent('fieldchange', {bubbles: true, detail: {field, character: this.#index}}))
+    }
+
     #onChange(event) {
         const control = event.target
+        if (control.dataset.flags) {
+            this.#editor.writeBit(control.dataset.flags, Number(control.dataset.bit), control.checked, this.#index)
+            this.#notify(control.dataset.flags)
+            return
+        }
+        if (control.dataset.action === 'original-class') {
+            for (const bit of Object.keys(originalClasses)) {
+                this.#editor.writeBit('creatureFlags', Number(bit), bit === control.value, this.#index)
+            }
+            this.#notify('creatureFlags')
+            return
+        }
+
         const fieldId = control.dataset.field
         if (!fieldId) {
             return
@@ -217,20 +311,43 @@ export class JseeCharacter extends HTMLElement {
         // Show what is now stored: invalid input is reverted, out of range input is clamped.
         control.value = String(this.#editor.read(fieldId, this.#index, proficiencyIdx))
         if (written) {
-            this.dispatchEvent(new CustomEvent('fieldchange', {
-                bubbles: true,
-                detail: {field: fieldId, character: this.#index},
-            }))
+            this.#notify(fieldId)
+        }
+    }
+
+    #onClick(event) {
+        const dialog = this.querySelector('.portrait-dialog')
+        const action = event.target.closest('[data-action]')?.dataset.action
+        if (action === 'change-portrait') {
+            dialog.showModal()
+            dialog.querySelector('.portrait-option.active')?.scrollIntoView({block: 'center'})
+        } else if (action === 'close-dialog' || event.target === dialog) { // The dialog itself is its backdrop.
+            dialog.close()
+        }
+
+        const option = event.target.closest('.portrait-option')
+        if (option) {
+            const small = option.dataset.portrait
+            this.#editor.write('mediumPortrait', small, this.#index)
+            this.#editor.write('largePortrait', small.replace(/M$/, 'L'), this.#index)
+            this.#renderPortrait()
+            this.#notify('mediumPortrait')
+            dialog.close()
         }
     }
 
     // --- Rendering helpers ---
 
     #input(fieldId, cssClass = 'short-input', proficiencyIdx) {
+        const field = fields[fieldId]
+        const isText = field.format === 'cstr' || field.format === 'resref'
         const proficiency = proficiencyIdx === undefined ? '' : ` data-proficiency="${proficiencyIdx}"`
         const id = proficiencyIdx === undefined ? fieldId : `${fieldId}-${proficiencyIdx}`
+        const limits = isText
+            ? `maxlength="${field.format === 'resref' ? field.size : field.size - 1}" spellcheck="false"`
+            : 'inputmode="numeric"'
         return `<input id="field-${id}" data-field="${fieldId}"${proficiency} class="${cssClass}" type="text"
-                       inputmode="numeric" autocomplete="off" title="${escapeHtml(fields[fieldId].help)}"
+                       ${limits} autocomplete="off" title="${escapeHtml(field.help)}"
                        value="${escapeHtml(this.#editor.read(fieldId, this.#index, proficiencyIdx))}">`
     }
 
@@ -240,17 +357,20 @@ export class JseeCharacter extends HTMLElement {
                 </div>`
     }
 
-    #select([fieldId, label, table]) {
-        const current = String(this.#editor.read(fieldId, this.#index))
+    #options(table, current) {
         const entries = Object.entries(table)
         if (!Object.hasOwn(table, current)) {
             entries.unshift([current, `Unknown (${current})`]) // Keep values we have no name for.
         }
-        const options = entries.map(([value, name]) =>
-            `<option value="${value}"${value === current ? ' selected' : ''}>${escapeHtml(name)}</option>`)
+        return entries.map(([value, name]) =>
+            `<option value="${value}"${value === current ? ' selected' : ''}>${escapeHtml(name)}</option>`).join('')
+    }
+
+    #select([fieldId, label, table]) {
+        const current = String(this.#editor.read(fieldId, this.#index))
         return `<div class="field-row">
                     <label for="field-${fieldId}">${label}</label>
-                    <select id="field-${fieldId}" data-field="${fieldId}" title="${escapeHtml(fields[fieldId].help)}">${options.join('')}</select>
+                    <select id="field-${fieldId}" data-field="${fieldId}" title="${escapeHtml(fields[fieldId].help)}">${this.#options(table, current)}</select>
                 </div>`
     }
 
@@ -258,6 +378,19 @@ export class JseeCharacter extends HTMLElement {
         return `<fieldset class="${cssClass}">
                     <legend>${legend}</legend>
                     <div class="field-grid" style="--columns: ${columns}">${rows.map(row => this.#field(row)).join('')}</div>
+                </fieldset>`
+    }
+
+    #checkboxes(legend, fieldId, flags, columns) {
+        const value = this.#editor.read(fieldId, this.#index)
+        const boxes = flags.map(([bit, label]) => `
+            <div class="field-row">
+                <input id="flag-${fieldId}-${bit}" type="checkbox" data-flags="${fieldId}" data-bit="${bit}"${isBitSet(value, bit) ? ' checked' : ''}>
+                <label for="flag-${fieldId}-${bit}">${escapeHtml(label)}</label>
+            </div>`)
+        return `<fieldset>
+                    <legend>${legend}</legend>
+                    <div class="field-grid flag-grid" style="--columns: ${columns}">${boxes.join('')}</div>
                 </fieldset>`
     }
 
@@ -280,12 +413,16 @@ export class JseeCharacter extends HTMLElement {
     }
 
     #characteristicsPanel() {
-        // TODO: movement speed, original class of dual-classed characters, name of the strongest kill (needs dialog.tlk).
+        const flags = this.#editor.read('creatureFlags', this.#index)
+        const originalClass = Object.keys(originalClasses).find(bit => isBitSet(flags, Number(bit))) ?? ''
+        // TODO: name of the strongest kill (needs dialog.tlk).
         return `<div class="field-grid characteristics-grid" style="--columns: 1">
                     ${CHARACTERISTICS.map(row => this.#select(row)).join('')}
                     <div class="field-row">
-                        <label for="movement-speed">Movement Speed</label>
-                        <input id="movement-speed" class="short-input" type="text" disabled>
+                        <label for="original-class">Original Class</label>
+                        <select id="original-class" data-action="original-class" title="Class a dual-classed character started with">
+                            ${this.#options({'': 'NONE (not dual-classed)', ...originalClasses}, originalClass)}
+                        </select>
                     </div>
                 </div>
                 <fieldset class="kill-stats">
@@ -315,6 +452,23 @@ export class JseeCharacter extends HTMLElement {
                     </div>`
         })
         return `<div class="field-grid proficiencies-grid" style="--columns: 2">${rows.join('')}</div>`
+    }
+
+    #appearancePanel() {
+        return `<div class="field-grid appearance-grid" style="--columns: 1">
+                    ${this.#select(['animation', 'Animation', animations])}
+                </div>
+                ${this.#fieldset('Colours', 'colours', COLOURS.map(([id, label]) => [id, label, WIDE]), 2)}`
+    }
+
+    #flagsPanel() {
+        return this.#checkboxes('State', 'permanentStatusFlags', STATE_FLAGS, 2)
+            + this.#checkboxes('Creature', 'creatureFlags', Object.entries(creatureFlags), 2)
+    }
+
+    #miscPanel() {
+        return this.#fieldset('Scripts', 'scripts', SCRIPTS)
+            + `<div class="field-grid misc-grid" style="--columns: 1">${MISC.map(row => this.#field(row)).join('')}</div>`
     }
 }
 

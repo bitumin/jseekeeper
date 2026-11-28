@@ -285,3 +285,70 @@ fieldset {
 .proficiencies-grid label {
     min-width: 125px;
 }
+
+.text-input {
+    width: 80px;
+}
+
+.wide-text-input {
+    width: 200px;
+}
+
+.appearance-grid select {
+    width: 210px;
+}
+
+.misc-grid label {
+    min-width: 100px;
+}
+
+.flag-grid {
+    gap: 4px 16px;
+}
+
+.flag-grid label {
+    min-width: 0;
+    white-space: nowrap;
+}
+
+/* --- Dialogs --- */
+
+dialog.window {
+    padding: 3px;
+    border: 0;
+    color: inherit;
+}
+
+dialog.window::backdrop {
+    background: rgb(0 0 0 / 30%);
+}
+
+dialog .window-body {
+    margin: 8px;
+}
+
+.dialog-note {
+    margin: 8px 0 0;
+}
+
+.portrait-grid {
+    display: grid;
+    grid-template-columns: repeat(8, max-content);
+    gap: 4px;
+    max-height: 380px;
+    padding: 6px;
+    overflow-y: auto;
+    background: #fff;
+}
+
+.portrait-option {
+    min-width: 0;
+    min-height: 0;
+    padding: 2px;
+    line-height: 0;
+}
+
+.portrait-option.active {
+    outline: 2px solid #000080;
+    outline-offset: 1px;
+}

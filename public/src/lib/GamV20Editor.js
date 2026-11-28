@@ -24,6 +24,7 @@ const INTEGERS = {
 }
 
 const textDecoder = new TextDecoder('utf-8')
+const textEncoder = new TextEncoder()
 
 /**
  * Reads and edits (in place) the fixed-size fields of a GAME V2.0 / V2.1 file (BALDUR.gam),
@@ -82,12 +83,22 @@ export class GamV20Editor {
     }
 
     /**
-     * Writes a numeric field. Out of range values are clamped to what the field can hold.
-     * @returns {boolean} False (and nothing written) when the value is not a number.
+     * Writes a field. Out of range numbers are clamped to what the field can hold.
+     * @returns {boolean} False (and nothing written) when the value is not a number, or is a text that does not fit.
      */
     write(fieldId, value, characterIdx, proficiencyIdx) {
         const field = getField(fieldId)
         let format = field.format
+        if (format === 'cstr' || format === 'resref') {
+            const text = encodeText(value, field)
+            if (!text) {
+                return false
+            }
+            const offset = this.#baseOffset(field, characterIdx, proficiencyIdx) + field.offset
+            this.#bytes.fill(0, offset, offset + field.size)
+            this.#bytes.set(text, offset)
+            return true
+        }
         let number = toNumber(value)
         if (format === 'x10') {
             format = 'u' + field.size * 8
@@ -104,6 +115,16 @@ export class GamV20Editor {
         const offset = this.#baseOffset(field, characterIdx, proficiencyIdx) + field.offset
         this.#setInt(offset, format, number)
         return true
+    }
+
+    /** Sets or clears one bit of a flags field. */
+    writeBit(fieldId, bit, on, characterIdx) {
+        const flags = this.read(fieldId, characterIdx)
+        const mask = 2 ** bit
+        const isOn = Math.floor(flags / mask) % 2 === 1
+        if (isOn !== Boolean(on)) {
+            this.write(fieldId, on ? flags + mask : flags - mask, characterIdx)
+        }
     }
 
     #parse() {
@@ -196,15 +217,14 @@ export class GamV20Editor {
         switch (format) {
             case 'str':
                 return String.fromCharCode(...this.#bytes.subarray(offset, offset + size))
-            case 'cstr': {
+            case 'cstr':
+            case 'resref': {
                 const raw = this.#bytes.subarray(offset, offset + size)
                 const end = raw.indexOf(0)
                 return textDecoder.decode(end === -1 ? raw : raw.subarray(0, end))
             }
             case 'bool':
                 return this.#getUint(offset, size) === 1
-            case 'bits': // Bytes in file order, most significant bit of each byte first.
-                return Array.from(this.#bytes.subarray(offset, offset + size), b => b.toString(2).padStart(8, '0')).join('')
             case 'x10':
                 return this.#getUint(offset, size) / 10
             case 'gameTime':
@@ -257,6 +277,19 @@ function getField(fieldId) {
         throw new Error(`Invalid field ${fieldId}`)
     }
     return field
+}
+
+/**
+ * @returns {Uint8Array|null} The bytes to store, or null when the text does not fit the field.
+ * Resource references are up to 8 printable ASCII characters; other texts keep a terminating NUL.
+ */
+function encodeText(value, {format, size}) {
+    const text = String(value)
+    if (format === 'resref') {
+        return /^[\x21-\x7e]{0,8}$/.test(text) ? textEncoder.encode(text) : null
+    }
+    const bytes = textEncoder.encode(text)
+    return bytes.length < size && !text.includes('\0') ? bytes : null
 }
 
 /** @returns {number} NaN unless the value is (or reads as) a finite decimal number. */
