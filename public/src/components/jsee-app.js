@@ -96,6 +96,7 @@ export class JseeApp extends HTMLElement {
             this.#refs[element.dataset.ref] = element
         }
         this.#refs.character = this.querySelector('jsee-character')
+        document.documentElement.classList.add('jsee-running')
         this.#adoptAbout()
         this.#refs.welcome.activate()
         this.#refs.version.textContent = this.getAttribute('version') ?? ''

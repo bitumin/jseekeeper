@@ -11,7 +11,8 @@ let topZIndex = 1
  * attribute it also has a close button, which hides it; show() brings it back.
  * `height` may be left out for a window as tall as its content.
  *
- * The `state` attribute is "normal", "minimized" or "maximized"; `active` marks the window on top.
+ * The `state` attribute is "normal", "minimized" or "maximized"; `active` marks the window on top and
+ * `sized` one that has a set height.
  * Fires bubbling "windowchange" when its state or activation changes.
  */
 export class JseeWindow extends HTMLElement {
@@ -58,6 +59,7 @@ export class JseeWindow extends HTMLElement {
             if (this.hasAttribute(attribute)) {
                 this.style[property] = `${Number(this.getAttribute(attribute))}px`
             }
+            this.toggleAttribute('sized', this.style.height !== '')
         }
         if (!this.hasAttribute('state')) {
             this.setAttribute('state', 'normal')
@@ -147,6 +149,7 @@ export class JseeWindow extends HTMLElement {
         set('top', y)
         set('width', width)
         set('height', height)
+        this.toggleAttribute('sized', this.style.height !== '')
     }
 
     activate() {
@@ -226,6 +229,7 @@ export class JseeWindow extends HTMLElement {
             }
             if (edge.includes('s')) {
                 this.style.height = `${Math.max(MIN_HEIGHT, height + dy)}px`
+                this.setAttribute('sized', '')
             }
         })
     }

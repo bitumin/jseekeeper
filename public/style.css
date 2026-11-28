@@ -15,21 +15,33 @@ body {
     margin: 0;
 }
 
-/* Until the scripts run (or without them) the page is its plain "About" text. */
-body:not(:has(jsee-app:defined)) {
+/* Without scripts, or when the editor cannot start, the page is its plain "About" text. */
+html:not(.js) body {
     display: flex;
     justify-content: center;
     padding: 16px 8px;
 }
 
-jsee-app:not(:defined) {
+html:not(.js) jsee-app,
+html.js .plain-page {
     display: none;
+}
+
+/* With scripts the application owns the viewport from the first paint: only the workspace and the windows
+   scroll, never the page. */
+html.js,
+html.js body {
+    height: 100%;
+    overflow: hidden;
 }
 
 jsee-app {
     display: block;
-    height: 100vh;
-    height: 100dvh;
+    height: 100%;
+}
+
+.menubar-placeholder {
+    height: 23px;
 }
 
 jsee-character,
@@ -215,16 +227,21 @@ jsee-menubar {
     user-select: none;
 }
 
+/* A window without a set height is as tall as its content. One with a height (or maximized) gives its
+   content that height, and is the only thing that scrolls when the content does not fit. */
 .mdi-body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
     overflow: auto;
 }
 
-.mdi-body > * {
-    flex: 1;
+.mdi-window:is([sized], [state="maximized"]) > .mdi-body {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.mdi-window:is([sized], [state="maximized"]) > .mdi-body > :not(.about) {
+    flex: 1 1 0;
     min-height: 0;
 }
 
@@ -702,7 +719,13 @@ dialog .window-body {
 
 .mdi-body > .about {
     width: auto;
-    overflow: auto;
+}
+
+.startup-error {
+    padding: 8px 10px;
+    border: 1px solid #800000;
+    background: #fff;
+    color: #800000;
 }
 
 .about .window-body {

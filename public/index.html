@@ -28,6 +28,33 @@
 	<link rel="stylesheet" href="/vendor/98.css/98.css">
 	<link rel="stylesheet" href="/style.css">
 
+	<script>
+		// With scripts on, the page starts as the empty application frame and the About text stays out of
+		// sight. If the editor then fails to start, fall back to the plain page and say why.
+		(function () {
+			var root = document.documentElement
+			var errors = []
+			root.classList.add('js')
+			addEventListener('error', function (event) {
+				var target = event.target || {}
+				errors.push(event.message || target.src || target.href || 'a file failed to load')
+			}, true)
+			addEventListener('unhandledrejection', function (event) {
+				errors.push(String(event.reason))
+			})
+			addEventListener('load', function () {
+				setTimeout(function () {
+					if (root.classList.contains('jsee-running')) {
+						return
+					}
+					var notice = document.getElementById('startup-error')
+					notice.querySelector('code').textContent = errors.join(' | ') || 'no error was reported'
+					notice.hidden = false
+					root.classList.remove('js')
+				}, 4000)
+			})
+		})()
+	</script>
 	<script type="module" src="/src/main.js"></script>
 	<!-- modulepreload:start -->
 	<link rel="modulepreload" href="/src/components/jsee-app.js">
@@ -112,10 +139,26 @@
 	</script>
 </head>
 <body>
-	<jsee-app version="2.1.0"></jsee-app>
+	<jsee-app version="2.1.0">
+		<!-- What is painted while the scripts load: the empty frame. The editor replaces it. -->
+		<div class="window outer-window">
+			<div class="title-bar">
+				<div class="title-bar-text"><span class="logo"></span> JSEE Keeper</div>
+			</div>
+			<div class="menubar-placeholder"></div>
+			<div class="toolbar-separator"></div>
+			<div class="toolbar icons-toolbar"></div>
+			<div class="window-body app-body">
+				<div class="workspace sunken"></div>
+			</div>
+			<div class="status-bar">
+				<div class="status">Loading...</div>
+			</div>
+		</div>
+	</jsee-app>
 
 	<!-- Read as a plain page without JavaScript; the app turns it into its About window. -->
-	<main>
+	<main class="plain-page">
 	<article id="about" class="window about">
 		<div class="title-bar">
 			<div class="title-bar-text">About JSEE Keeper</div>
@@ -127,6 +170,8 @@
 				editors for Windows (Shadow Keeper, EE Keeper), but needs no installation and runs on macOS, Linux
 				and Windows alike. It is free software under the GPL.</p>
 			<noscript><p><strong>JSEE Keeper needs JavaScript to open and edit saved games.</strong></p></noscript>
+			<p id="startup-error" class="startup-error" hidden><strong>The editor did not start in this browser.</strong>
+				It needs a current version of Chrome, Edge, Firefox or Safari. Details: <code></code></p>
 
 			<h2>How to edit a saved game</h2>
 			<ol>
