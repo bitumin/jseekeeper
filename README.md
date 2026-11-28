@@ -39,6 +39,15 @@ After adding or removing a JavaScript module, refresh the preload list of `index
 npm run preloads
 ```
 
+## Game data
+
+The names of items, spells and creatures under `public/src/data/game/` are generated from installed copies
+of the games (only names, no descriptions). To regenerate them, for instance after a game update:
+
+```bash
+node tools/extract-game-data.mjs bg2ee="/path/to/Baldur's Gate II Enhanced Edition" bgee="/path/to/Baldur's Gate Enhanced Edition"
+```
+
 ## Layout
 
 - `public/src/lib/GamV20Editor.js` reads and writes the GAM file (no DOM, also runs in Node). Fixed-size
