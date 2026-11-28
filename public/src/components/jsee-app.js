@@ -1,6 +1,8 @@
 import './jsee-character.js'
 import './jsee-records.js'
 import './jsee-tabs.js'
+import './jsee-window.js'
+import './jsee-menubar.js'
 import {GamV20Editor} from '../lib/GamV20Editor.js'
 import {clearSave, loadSave, prefs, storeSave} from '../lib/storage.js'
 
@@ -30,16 +32,13 @@ const JOURNAL_TABLE = {
     note: 'The text of an entry lives in the game\u2019s dialog.tlk; the save only keeps its reference number.',
 }
 
-// Decoration only: the windows cannot be minimized, maximized or closed.
-const windowControls = `
-    <div class="title-bar-controls" aria-hidden="true">
-        <button aria-label="Minimize" tabindex="-1"></button>
-        <button aria-label="Maximize" tabindex="-1"></button>
-        <button aria-label="Close" tabindex="-1"></button>
-    </div>`
+const SOURCE_URL = 'https://github.com/bitumin/jseekeeper-source'
+const SMALL_SCREEN_WIDTH = 940 // Below this the character window does not fit, so it opens maximized.
 
 /**
- * <jsee-app version="1.2.3"> is the application shell: window chrome, open/save toolbar and status bar.
+ * <jsee-app version="1.2.3"> is the application shell: a full-viewport frame with a menu bar, a toolbar,
+ * a workspace where the windows live (character, game, welcome, about) and a status bar.
+ * The About window adopts the static <article id="about"> of the page, when there is one.
  */
 export class JseeApp extends HTMLElement {
     #editor = null
@@ -55,22 +54,18 @@ export class JseeApp extends HTMLElement {
             <div class="window outer-window">
                 <div class="title-bar">
                     <div class="title-bar-text"><span class="logo"></span> JSEE Keeper - Version <span data-ref="version"></span></div>
-                    ${windowControls}
                 </div>
-                <div class="toolbar">
+                <jsee-menubar data-ref="menubar"></jsee-menubar>
+                <div class="toolbar-separator"></div>
+                <div class="toolbar icons-toolbar">
                     <input data-ref="fileInput" type="file" accept=".gam" hidden>
-                    <button data-ref="open" title="Open a BALDUR.gam file"><span class="toolbar-icon open-icon"></span>Open&hellip;</button>
-                    <button data-ref="save" title="Download the edited file" disabled><span class="toolbar-icon save-icon"></span>Save</button>
-                    <a class="toolbar-link" href="#about">Help</a>
+                    <button data-ref="open" class="open-button" aria-label="Open saved game" title="Open a BALDUR.gam file"></button>
+                    <button data-ref="save" class="save-button" aria-label="Save" title="Download the edited file" disabled></button>
                 </div>
-                <div class="window-body">
-                    <div class="workspace sunken">
-                        <div data-ref="welcome" class="window welcome-window">
-                            <div class="title-bar">
-                                <div class="title-bar-text"><span class="logo"></span> Welcome</div>
-                                ${windowControls}
-                            </div>
-                            <div class="window-body">
+                <div class="window-body app-body">
+                    <div data-ref="workspace" class="workspace sunken">
+                        <jsee-window data-ref="welcome" class="welcome-window" window-title="Welcome" x="24" y="24" width="400">
+                            <div class="welcome">
                                 <p><strong>Open a saved game to start.</strong></p>
                                 <p>Pick the <code>BALDUR.gam</code> file inside the folder of the save you want to edit,
                                    or drop it anywhere on this window.</p>
@@ -79,30 +74,18 @@ export class JseeApp extends HTMLElement {
                                    and keep the original somewhere safe first.</p>
                                 <p><button data-ref="welcomeOpen" class="default">Open saved game&hellip;</button></p>
                             </div>
-                        </div>
-                        <div data-ref="document" class="window inner-window" hidden>
-                            <div class="title-bar">
-                                <div class="title-bar-text"><span class="logo"></span> <span data-ref="filename"></span></div>
-                                ${windowControls}
+                        </jsee-window>
+                        <jsee-window data-ref="document" window-title="" x="8" y="8" width="900" height="444" hidden>
+                            <div class="document-body sunken"><jsee-character></jsee-character></div>
+                        </jsee-window>
+                        <jsee-window data-ref="game" window-title="Game" x="8" y="460" width="900" height="320" hidden>
+                            <div class="document-body game-body sunken">
+                                <jsee-tabs class="game-tabs">
+                                    <section data-label="Global Variables"><jsee-records data-ref="variables"></jsee-records></section>
+                                    <section data-label="Journal"><jsee-records data-ref="journal"></jsee-records></section>
+                                </jsee-tabs>
                             </div>
-                            <div class="window-body">
-                                <div class="document-body sunken"><jsee-character></jsee-character></div>
-                            </div>
-                        </div>
-                        <div data-ref="game" class="window inner-window" hidden>
-                            <div class="title-bar">
-                                <div class="title-bar-text"><span class="logo"></span> Game</div>
-                                ${windowControls}
-                            </div>
-                            <div class="window-body">
-                                <div class="document-body game-body sunken">
-                                    <jsee-tabs class="game-tabs">
-                                        <section data-label="Global Variables"><jsee-records data-ref="variables"></jsee-records></section>
-                                        <section data-label="Journal"><jsee-records data-ref="journal"></jsee-records></section>
-                                    </jsee-tabs>
-                                </div>
-                            </div>
-                        </div>
+                        </jsee-window>
                     </div>
                 </div>
                 <div class="status-bar">
@@ -113,6 +96,8 @@ export class JseeApp extends HTMLElement {
             this.#refs[element.dataset.ref] = element
         }
         this.#refs.character = this.querySelector('jsee-character')
+        this.#adoptAbout()
+        this.#refs.welcome.activate()
         this.#refs.version.textContent = this.getAttribute('version') ?? ''
         this.#refs.variables.config = VARIABLES_TABLE
         this.#refs.journal.config = JOURNAL_TABLE
@@ -140,6 +125,9 @@ export class JseeApp extends HTMLElement {
             event.target.value = '' // Allow re-opening the same file.
         })
         this.#refs.save.addEventListener('click', () => this.save())
+        this.addEventListener('menuaction', event => this.#onMenuAction(event.detail.action))
+        this.addEventListener('windowchange', () => this.#onWindowChange())
+        this.#onWindowChange()
         this.addEventListener('fieldchange', () => this.#persistSoon())
         this.addEventListener('tabchange', event => {
             prefs.set(event.target.closest('jsee-character') ? 'activeTab' : 'gameTab', event.detail.index)
@@ -186,6 +174,122 @@ export class JseeApp extends HTMLElement {
         this.#persistNow()
     }
 
+    /**
+     * The page carries its "About" text as plain HTML, so it can be read without JavaScript and by search
+     * engines. Here it becomes one more window of the workspace.
+     */
+    #adoptAbout() {
+        const about = document.getElementById('about')
+        if (!about) {
+            return
+        }
+        about.querySelector(':scope > .title-bar')?.remove()
+        about.classList.remove('window')
+        const footer = document.querySelector('.site-footer')
+        if (footer) {
+            about.append(footer)
+        }
+        const {clientWidth, clientHeight} = this.#refs.workspace
+        const width = Math.max(300, Math.min(560, clientWidth - 16))
+        const x = clientWidth >= 1000 ? 448 : Math.max(8, clientWidth - width - 8)
+        const y = clientWidth >= 1000 ? 24 : 250
+        const frame = document.createElement('jsee-window')
+        frame.setAttribute('window-title', 'About JSEE Keeper')
+        frame.dataset.ref = 'about'
+        frame.append(about)
+        this.#refs.workspace.append(frame)
+        frame.place({x, y, width, height: Math.max(240, Math.min(520, clientHeight - y - 16))})
+        this.#refs.about = frame
+    }
+
+    #windows() {
+        return [...this.#refs.workspace.querySelectorAll(':scope > jsee-window:not([hidden])')]
+    }
+
+    /** Keeps the menus and the row of minimized windows in step with the windows. */
+    #onWindowChange() {
+        const windows = this.#windows()
+        windows.filter(frame => frame.state === 'minimized')
+            .forEach((frame, index) => frame.style.setProperty('--tray-index', String(index)))
+        this.#refs.menubar.menus = [
+            {
+                label: 'File',
+                items: [
+                    {label: 'Open Saved Game\u2026', action: 'open'},
+                    {label: 'Save', action: 'save', disabled: !this.#editor},
+                ],
+            },
+            {label: 'Edit'},
+            {label: 'View'},
+            {label: 'Tools'},
+            {label: 'Settings'},
+            {
+                label: 'Window',
+                items: [
+                    {label: 'Cascade', action: 'cascade'},
+                    'separator',
+                    ...windows.map((frame, index) => ({
+                        label: `${index + 1} ${frame.windowTitle}`,
+                        action: `window:${frame.dataset.ref}`,
+                        checked: frame.hasAttribute('active'),
+                    })),
+                ],
+            },
+            {
+                label: 'Help',
+                items: [
+                    {label: 'About JSEE Keeper', action: 'about', disabled: !this.#refs.about},
+                    {label: 'Source Code', action: 'source'},
+                ],
+            },
+        ]
+    }
+
+    #onMenuAction(action) {
+        if (action === 'open') {
+            this.#refs.fileInput.click()
+        } else if (action === 'save') {
+            this.save()
+        } else if (action === 'about') {
+            this.#refs.about?.show()
+        } else if (action === 'source') {
+            window.open(SOURCE_URL, '_blank', 'noopener')
+        } else if (action === 'cascade') {
+            this.#windows().forEach((frame, index) => {
+                if (frame.state !== 'normal') {
+                    frame.restore()
+                }
+                frame.place({x: 8 + index * 26, y: 8 + index * 26})
+                frame.activate()
+            })
+        } else if (action.startsWith('window:')) {
+            this.#refs[action.slice('window:'.length)]?.show()
+        }
+    }
+
+    /** Arranges the windows of a saved game the first time one is opened. */
+    #showDocumentWindows() {
+        const {welcome, document: character, game, about, workspace} = this.#refs
+        if (!character.hidden) {
+            return
+        }
+        welcome.hidden = true
+        about?.minimize()
+        const {clientWidth, clientHeight} = workspace
+        character.hidden = false
+        game.hidden = false
+        if (clientHeight >= 700) {
+            // Room for both: the game window takes what is left under the character.
+            game.place({height: Math.min(360, clientHeight - 460 - 34)})
+        } else {
+            game.place({x: 34, y: 34, height: Math.max(240, Math.min(320, clientHeight - 80))})
+        }
+        if (clientWidth < SMALL_SCREEN_WIDTH) {
+            character.maximize()
+        }
+        character.activate()
+    }
+
     async #restore() {
         prefs.remove('file', 'filename') // Left behind by versions that kept the whole file in localStorage.
         this.#setStatus('Loading...')
@@ -213,16 +317,15 @@ export class JseeApp extends HTMLElement {
         }
         this.#editor = editor
         this.#filename = filename
-        this.#refs.filename.textContent = filename
+        this.#refs.document.windowTitle = filename
         this.#refs.character.editor = editor
         this.#refs.character.index = character
         this.#refs.character.activeTab = tab
         this.#refs.variables.source = {editor}
         this.#refs.journal.source = {editor}
-        this.#refs.welcome.hidden = true
-        this.#refs.document.hidden = false
-        this.#refs.game.hidden = false
+        this.#showDocumentWindows()
         this.#refs.save.disabled = false
+        this.#onWindowChange()
         this.#setStatus('Ready')
         return true
     }

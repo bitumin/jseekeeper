@@ -1,4 +1,4 @@
-/* Layout on top of 98.css. The app window has a fixed width on purpose: it mimics a classic desktop program. */
+/* Layout on top of 98.css: a full-viewport application frame with movable windows inside. */
 
 :root {
     --desktop: #008080;
@@ -12,22 +12,24 @@ html {
 }
 
 body {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    align-items: center;
     margin: 0;
-    padding: 16px 8px 32px;
 }
 
-/* Narrow screens scroll the app sideways instead of the whole page. */
-.app-frame {
-    max-width: 100%;
-    overflow-x: auto;
+/* Until the scripts run (or without them) the page is its plain "About" text. */
+body:not(:has(jsee-app:defined)) {
+    display: flex;
+    justify-content: center;
+    padding: 16px 8px;
+}
+
+jsee-app:not(:defined) {
+    display: none;
 }
 
 jsee-app {
     display: block;
+    height: 100vh;
+    height: 100dvh;
 }
 
 jsee-character,
@@ -39,7 +41,7 @@ jsee-tabs {
     display: none !important;
 }
 
-/* --- Window chrome --- */
+/* --- Application frame --- */
 
 .title-bar {
     position: relative;
@@ -63,15 +65,16 @@ jsee-tabs {
 }
 
 .outer-window {
-    width: 920px;
+    display: flex;
+    box-sizing: border-box;
+    flex-direction: column;
+    height: 100%;
 }
 
-.inner-window {
-    width: 890px;
-}
-
-.inner-window + .inner-window {
-    margin-top: 6px;
+.app-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
 }
 
 .sunken {
@@ -80,35 +83,10 @@ jsee-tabs {
 }
 
 .workspace {
-    min-height: 420px;
+    position: relative;
+    flex: 1;
+    overflow: auto;
     background: #808080;
-}
-
-.welcome-window {
-    width: 420px;
-    margin: 60px auto;
-}
-
-.welcome-window .window-body {
-    margin: 12px 14px;
-    line-height: 1.5;
-}
-
-.welcome-window p {
-    margin: 0 0 10px;
-}
-
-.welcome-window p:last-child {
-    margin: 16px 0 4px;
-    text-align: center;
-}
-
-.document-body {
-    padding-bottom: 8px;
-}
-
-.game-body {
-    padding: 8px 8px 8px;
 }
 
 .status {
@@ -117,52 +95,233 @@ jsee-tabs {
     line-height: 23px;
 }
 
-/* --- Toolbar --- */
+/* --- Menu bar and toolbar --- */
 
-.toolbar {
+jsee-menubar {
+    display: flex;
+    padding-left: 4px;
+}
+
+.menu {
+    position: relative;
+}
+
+.menu-button {
+    min-width: 0;
+    padding: 0 5px;
+    box-shadow: none;
+}
+
+.menu-button[aria-expanded="true"] {
+    background: var(--selection);
+    color: #fff;
+}
+
+.menu-popup {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 100000;
+    min-width: 170px;
+    margin: 0;
+    padding: 2px;
+    background: var(--surface);
+    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #dfdfdf, inset -2px -2px grey, inset 2px 2px #fff;
+    list-style: none;
+}
+
+.menu-popup button {
+    display: block;
+    width: 100%;
+    min-height: 0;
+    padding: 3px 20px 3px 22px;
+    background: none;
+    box-shadow: none;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.menu-popup button:not(:disabled):is(:hover, :focus-visible) {
+    background: var(--selection);
+    color: #fff;
+    outline: none;
+}
+
+.menu-popup button.checked::before {
+    position: absolute;
+    left: 8px;
+    content: "\2713";
+}
+
+.menu-separator {
+    height: 2px;
+    margin: 3px 1px;
+    border-top: 1px solid grey;
+    border-bottom: 1px solid #fff;
+}
+
+.toolbar-separator {
+    height: 5px;
+    box-shadow: inset -1px -1px #fff, inset 0 1px grey, inset 1px -2px grey, inset 2px 2px #fff;
+    clip-path: inset(0 2px 2px 2px);
+}
+
+.icons-toolbar {
     display: flex;
     gap: 2px;
-    align-items: center;
-    padding: 3px 4px;
+    height: 21px;
+    padding-left: 4px;
 }
 
-.toolbar > button {
-    display: flex;
-    gap: 4px;
-    align-items: center;
+.icons-toolbar > button {
+    width: 23px;
     min-width: 0;
-    padding: 0 8px 0 4px;
-}
-
-.toolbar-icon {
-    width: 20px;
-    height: 20px;
+    height: 24px;
+    margin-top: -3px;
+    padding: 0;
     background: center / contain no-repeat;
+    box-shadow: none;
 }
 
-button:disabled > .toolbar-icon {
-    opacity: 0.4;
+.icons-toolbar > button:disabled {
+    opacity: 0.5;
 }
 
-.open-icon {
+.icons-toolbar > .open-button {
     background-image: url("/open.png");
 }
 
-.save-icon {
+.icons-toolbar > .save-button {
     background-image: url("/save.png");
 }
 
-.toolbar-link {
-    margin-left: auto;
-    padding: 0 6px;
+/* --- Windows of the workspace --- */
+
+.mdi-window {
+    position: absolute;
+    display: flex;
+    box-sizing: border-box;
+    flex-direction: column;
+}
+
+.mdi-window:not([active]) > .title-bar {
+    background: linear-gradient(90deg, #808080, #b5b5b5);
+}
+
+.mdi-window > .title-bar {
+    flex: none;
+    cursor: default;
+    touch-action: none;
+    user-select: none;
+}
+
+.mdi-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+}
+
+.mdi-body > * {
+    flex: 1;
+    min-height: 0;
+}
+
+.mdi-window[state="maximized"] {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+}
+
+/* Minimized windows line up along the bottom of the workspace. */
+.mdi-window[state="minimized"] {
+    top: auto !important;
+    bottom: 2px;
+    left: calc(2px + var(--tray-index, 0) * 164px) !important;
+    width: 160px !important;
+    height: auto !important;
+}
+
+.mdi-window[state="minimized"] > :is(.mdi-body, .resize-handle),
+.mdi-window[state="maximized"] > .resize-handle {
+    display: none;
+}
+
+.mdi-window[state="minimized"] .title-bar-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.resize-handle {
+    position: absolute;
+    touch-action: none;
+}
+
+.resize-handle[data-edge="e"] {
+    top: 0;
+    right: -2px;
+    bottom: 12px;
+    width: 6px;
+    cursor: ew-resize;
+}
+
+.resize-handle[data-edge="s"] {
+    right: 12px;
+    bottom: -2px;
+    left: 0;
+    height: 6px;
+    cursor: ns-resize;
+}
+
+.resize-handle[data-edge="se"] {
+    right: -2px;
+    bottom: -2px;
+    width: 14px;
+    height: 14px;
+    cursor: nwse-resize;
+}
+
+.welcome {
+    padding: 12px 14px;
+    line-height: 1.5;
+}
+
+.welcome p {
+    margin: 0 0 10px;
+}
+
+.welcome p:last-child {
+    margin: 16px 0 4px;
+    text-align: center;
+}
+
+/* The editors keep a minimum size: a smaller window scrolls them. */
+.document-body {
+    display: flex;
+    overflow: auto;
+}
+
+.document-body > * {
+    flex: 1;
+    min-width: 0;
+}
+
+.game-body {
+    padding: 8px;
 }
 
 /* --- Character window --- */
 
 .character-window {
     display: flex;
+    box-sizing: border-box;
     gap: 8px;
-    padding: 8px 0 0 8px;
+    min-width: 870px;
+    height: 100%;
+    min-height: 400px;
+    padding: 8px;
 }
 
 .portrait-column {
@@ -187,7 +346,10 @@ button:disabled > .toolbar-icon {
 }
 
 .tabs-column {
-    width: 750px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
 }
 
 /* --- Tabs --- */
@@ -227,7 +389,8 @@ button:disabled > .toolbar-icon {
 
 .tab-contents {
     box-sizing: border-box;
-    height: 350px;
+    flex: 1;
+    min-height: 0;
     margin-top: -4px;
     padding: 2px;
     background: silver;
@@ -334,8 +497,11 @@ fieldset {
     margin-left: 2px;
 }
 
-.game-tabs .tab-contents {
-    height: 250px;
+.game-tabs {
+    display: flex;
+    flex-direction: column;
+    min-width: 500px;
+    min-height: 180px;
 }
 
 /* --- Record tables --- */
@@ -534,6 +700,11 @@ dialog .window-body {
     max-width: 100%;
 }
 
+.mdi-body > .about {
+    width: auto;
+    overflow: auto;
+}
+
 .about .window-body {
     margin: 12px 16px 16px;
     /* Long text reads better in a regular font than in the pixel font of the controls. */
@@ -581,13 +752,10 @@ dialog .window-body {
 }
 
 .site-footer {
-    color: #fff;
-    font-size: 11px;
-    text-align: center;
-}
-
-.site-footer a {
-    color: #fff;
+    margin: 16px;
+    padding-top: 8px;
+    border-top: 1px solid grey;
+    font: 12px/1.6 Tahoma, Verdana, "Segoe UI", sans-serif;
 }
 
 /* --- Inventory and spells --- */

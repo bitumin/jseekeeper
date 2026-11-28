@@ -33,9 +33,11 @@
 	<link rel="modulepreload" href="/src/components/jsee-app.js">
 	<link rel="modulepreload" href="/src/components/jsee-character.js">
 	<link rel="modulepreload" href="/src/components/jsee-inventory.js">
+	<link rel="modulepreload" href="/src/components/jsee-menubar.js">
 	<link rel="modulepreload" href="/src/components/jsee-records.js">
 	<link rel="modulepreload" href="/src/components/jsee-spells.js">
 	<link rel="modulepreload" href="/src/components/jsee-tabs.js">
+	<link rel="modulepreload" href="/src/components/jsee-window.js">
 	<link rel="modulepreload" href="/src/data/alignments.js">
 	<link rel="modulepreload" href="/src/data/animations.js">
 	<link rel="modulepreload" href="/src/data/classes.js">
@@ -106,10 +108,10 @@
 	</script>
 </head>
 <body>
-	<main class="app-frame">
-		<jsee-app version="2.1.0"></jsee-app>
-	</main>
+	<jsee-app version="2.1.0"></jsee-app>
 
+	<!-- Read as a plain page without JavaScript; the app turns it into its About window. -->
+	<main>
 	<article id="about" class="window about">
 		<div class="title-bar">
 			<div class="title-bar-text">About JSEE Keeper</div>
@@ -171,12 +173,12 @@
 				<dd>It can, as with any save editor. Keep a copy of the original <code>BALDUR.gam</code> before replacing it, so you can go back.</dd>
 			</dl>
 		</div>
-	</article>
-
 	<footer class="site-footer">
 		JSEE Keeper is free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="license">GPL-3.0</a>.
 		<a href="https://github.com/bitumin/jseekeeper-source">Source code</a>.
 		Not affiliated with Beamdog, BioWare or Wizards of the Coast.
 	</footer>
+	</article>
+	</main>
 </body>
 </html>
