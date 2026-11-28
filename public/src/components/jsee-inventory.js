@@ -1,5 +1,5 @@
 import {loadItemsAndSpells, loadStats} from '../lib/gameData.js'
-import {describeItem} from '../lib/describe.js'
+import {describeItem, isCursed} from '../lib/describe.js'
 import {itemIcon} from '../data/icons.js'
 import {ITEM_CATEGORIES, SLOT_CATEGORIES, itemCategoryOf} from '../data/categories.js'
 import {pick} from './jsee-picker.js'
@@ -26,7 +26,7 @@ export class JseeInventory extends HTMLElement {
     #character = 0
     #items = {}
     #entries = [] // What the picker lists
-    #stats = {} // Loaded when the picker is first opened
+    #stats = {} // What items do: says which ones are cursed, and feeds the picker's preview
     #wired = false
 
     connectedCallback() {
@@ -47,15 +47,23 @@ export class JseeInventory extends HTMLElement {
         })
         loadItemsAndSpells().then(({items}) => {
             this.#items = items
+            const stats = () => this.#stats
             this.#entries = Object.entries(items)
                 .map(([resource, item]) => ({
                     resource,
                     name: item[0],
                     category: itemCategoryOf(item[1]),
                     icon: itemIcon(itemCategoryOf(item[1]), 16),
-                    describe: () => describeItem(item, this.#stats[resource]),
+                    get warning() {
+                        return isCursed(stats()[resource]) ? 'Cursed' : ''
+                    },
+                    describe: () => describeItem(item, stats()[resource]),
                 }))
                 .sort((a, b) => a.name.localeCompare(b.name))
+            this.refresh()
+        })
+        loadStats().then(({itemStats}) => {
+            this.#stats = itemStats
             this.refresh()
         })
     }
@@ -81,7 +89,8 @@ export class JseeInventory extends HTMLElement {
         const rows = inventory.map(({slot, item}) => {
             const resource = item?.resource ?? ''
             const known = item && this.#items[resource.toUpperCase()]
-            const name = known ? `${itemIcon(itemCategoryOf(known[1]), 16)} ${escapeHtml(known[0])}` : ''
+            const cursed = isCursed(this.#stats[resource.toUpperCase()]) ? ' <span class="item-warning">Cursed</span>' : ''
+            const name = known ? `${itemIcon(itemCategoryOf(known[1]), 16)} ${escapeHtml(known[0])}${cursed}` : ''
             const number = field => `<td><input data-column="${field}" type="text" inputmode="numeric" autocomplete="off"
                                                 aria-label="${field} of ${SLOT_NAMES[slot]}" value="${item ? item[field] : ''}"${item ? '' : ' disabled'}></td>`
             return `<tr data-slot="${slot}"${item ? '' : ' class="empty-slot"'}>
@@ -150,7 +159,6 @@ export class JseeInventory extends HTMLElement {
     }
 
     async #pick(slot) {
-        this.#stats = (await loadStats()).itemStats
         const current = this.#editor.inventory(this.#character)[slot].item
         const resource = await pick({
             title: `Choose an item for ${SLOT_NAMES[slot]}`,

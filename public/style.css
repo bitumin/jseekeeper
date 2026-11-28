@@ -1033,3 +1033,17 @@ li.selected > .picker-resource {
     margin-right: 2px;
     padding: 0 5px;
 }
+
+/* Marks cursed items wherever they are listed. */
+.item-warning {
+    margin-left: 4px;
+    padding: 0 4px;
+    background: #800000;
+    color: #fff;
+    font-size: 10px;
+}
+
+li.selected .item-warning {
+    background: #fff;
+    color: #800000;
+}

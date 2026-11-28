@@ -8,8 +8,8 @@ const escapeHtml = text => String(text).replace(/[&<>"']/g, char => `&#${char.ch
  *
  * @param {Object} options
  * @param {string} options.title
- * @param {Object[]} options.entries What can be picked: {resource, name, category, icon, describe}, where `icon`
- *     is SVG markup and `describe()` returns {facts: [label, value][], sections: {title, lines}[]} for the preview
+ * @param {Object[]} options.entries What can be picked: {resource, name, category, icon, warning, describe}, where
+ *     `icon` is SVG markup, `warning` an optional word shown next to the name (such as "Cursed") and `describe()` returns {facts: [label, value][], sections: {title, lines}[]} for the preview
  * @param {{group?: string, categories: string[]}[]} options.categories Categories to offer, in order
  * @param {string} [options.category] Category to start in; all of them by default
  * @param {string} [options.selected] Resource to start on
@@ -172,11 +172,15 @@ export class JseePicker extends HTMLElement {
         this.#refs.list.innerHTML = this.#visible.map(entry => `
             <li role="option" data-resource="${escapeHtml(entry.resource)}" aria-selected="${entry.resource === this.#selected}"
                 class="${entry.resource === this.#selected ? 'selected' : ''}">
-                ${entry.icon ?? ''}<span class="picker-entry-name">${escapeHtml(entry.name)}</span><span class="picker-resource">${escapeHtml(entry.resource)}</span>
+                ${entry.icon ?? ''}<span class="picker-entry-name">${escapeHtml(entry.name)}${this.#warning(entry)}</span><span class="picker-resource">${escapeHtml(entry.resource)}</span>
             </li>`).join('')
         this.#refs.count.textContent = matches.length > MAX_RESULTS
             ? `Showing ${MAX_RESULTS} of ${matches.length}: search to narrow them down`
             : `${matches.length} found`
+    }
+
+    #warning(entry) {
+        return entry.warning ? ` <span class="item-warning">${escapeHtml(entry.warning)}</span>` : ''
     }
 
     #select(resource, scroll = false) {
@@ -207,7 +211,7 @@ export class JseePicker extends HTMLElement {
             <div class="picker-heading">
                 <div class="picker-icon">${entry.icon ?? ''}</div>
                 <div>
-                    <div class="picker-name">${escapeHtml(entry.name)}</div>
+                    <div class="picker-name">${escapeHtml(entry.name)}${this.#warning(entry)}</div>
                     <div class="picker-resource">${escapeHtml(entry.resource)}</div>
                 </div>
             </div>

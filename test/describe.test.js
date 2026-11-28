@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {describeEffect, describeItem, describeSpell} from '../public/src/lib/describe.js'
+import {describeEffect, describeItem, describeSpell, isCursed} from '../public/src/lib/describe.js'
 import {itemIcon, itemIconNames, spellIcon} from '../public/src/data/icons.js'
 import {ITEM_CATEGORIES, SPELL_SCHOOLS} from '../public/src/data/categories.js'
 
@@ -46,6 +46,18 @@ test('describes a weapon', () => {
         {title: 'While equipped', lines: ['Magic Resistance: +10']},
         {title: 'On hit', lines: ['Damage: 1 cold']},
     ])
+})
+
+test('flags cursed items and names special materials', () => {
+    const cursed = describeItem(['Test Morning Star +3', 0x16, 1, 1500, 9], {flags: 0x7c, attack: [1, 1, 4, 3, 2, 4, 3, 2]})
+    assert.equal(isCursed({flags: 0x7c}), true)
+    assert.equal(isCursed({flags: 0x6c}), false)
+    assert.equal(isCursed(undefined), false)
+    assert.deepEqual(cursed.facts[1], ['Cursed', 'Yes: cannot be removed once equipped'])
+
+    const silver = describeItem(['Test Sword +1', 0x14, 1, 4000, 8], {flags: 0x36c})
+    assert.deepEqual(Object.fromEntries(silver.facts).Material, 'silver, cold iron')
+    assert.equal(Object.fromEntries(silver.facts).Cursed, undefined)
 })
 
 test('describes items and spells without stats', () => {

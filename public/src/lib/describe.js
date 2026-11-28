@@ -6,6 +6,12 @@ import {proficiencies} from '../data/proficiencies.js'
 import {SPELL_SCHOOLS, itemCategoryOf} from '../data/categories.js'
 
 const ITEM_FLAG_TWO_HANDED = 0x02
+const ITEM_FLAG_CURSED = 0x10
+const ITEM_FLAG_SILVER = 0x100
+const ITEM_FLAG_COLD_IRON = 0x200
+
+/** @returns {boolean} Whether the game marks the item as cursed: once equipped it cannot simply be taken off. */
+export const isCursed = (stats = {}) => Boolean(stats.flags & ITEM_FLAG_CURSED)
 
 const ATTACK_TYPES = {1: 'Melee', 2: 'Ranged', 3: 'Magical', 4: 'Launcher'}
 const WEAPON_DAMAGE_TYPES = {
@@ -63,6 +69,9 @@ const sections = groups => groups
  */
 export function describeItem([, type, stack, price, weight, ...charges], stats = {}) {
     const facts = [['Category', itemCategoryOf(type)]]
+    if (isCursed(stats)) {
+        facts.push(['Cursed', 'Yes: cannot be removed once equipped'])
+    }
     if (stats.enchantment) {
         facts.push(['Enchantment', signed(stats.enchantment)])
     }
@@ -81,6 +90,11 @@ export function describeItem([, type, stack, price, weight, ...charges], stats =
     }
     if (stats.flags & ITEM_FLAG_TWO_HANDED) {
         facts.push(['Hands', 'Two-handed'])
+    }
+    const materials = [[ITEM_FLAG_SILVER, 'silver'], [ITEM_FLAG_COLD_IRON, 'cold iron']].filter(([flag]) => stats.flags & flag)
+    if (materials.length) {
+        // Some creatures can only be hurt by weapons of these.
+        facts.push(['Material', materials.map(([, material]) => material).join(', ')])
     }
     const requires = (stats.requires ?? []).map((value, i) => value ? `${REQUIREMENTS[i]} ${value}` : '').filter(Boolean)
     if (requires.length) {
