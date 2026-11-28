@@ -5,6 +5,7 @@ import './jsee-window.js'
 import './jsee-menubar.js'
 import {GamV20Editor} from '../lib/GamV20Editor.js'
 import {clearSave, loadSave, prefs, storeSave} from '../lib/storage.js'
+import {getGame, useGameFolder} from '../lib/gameFolder.js'
 
 const PERSIST_DELAY_MS = 400
 
@@ -59,12 +60,13 @@ export class JseeApp extends HTMLElement {
                 <div class="toolbar-separator"></div>
                 <div class="toolbar icons-toolbar">
                     <input data-ref="fileInput" type="file" accept=".gam" hidden>
+                    <input data-ref="folderInput" type="file" webkitdirectory hidden>
                     <button data-ref="open" class="open-button" aria-label="Open saved game" title="Open a BALDUR.gam file"></button>
                     <button data-ref="save" class="save-button" aria-label="Save" title="Download the edited file" disabled></button>
                 </div>
                 <div class="window-body app-body">
                     <div data-ref="workspace" class="workspace sunken">
-                        <jsee-window data-ref="welcome" class="welcome-window" window-title="Welcome" x="24" y="24" width="400">
+                        <jsee-window data-ref="welcome" class="welcome-window" window-title="Welcome" x="24" y="24" width="400" closable>
                             <div class="welcome">
                                 <p><strong>Open a saved game to start.</strong></p>
                                 <p>Pick the <code>BALDUR.gam</code> file inside the folder of the save you want to edit,
@@ -125,6 +127,8 @@ export class JseeApp extends HTMLElement {
             event.target.value = '' // Allow re-opening the same file.
         })
         this.#refs.save.addEventListener('click', () => this.save())
+        this.#refs.folderInput.addEventListener('change', event => this.#onGameFolder(event.target))
+        document.addEventListener('choosegamefolder', () => this.#refs.folderInput.click())
         this.addEventListener('menuaction', event => this.#onMenuAction(event.detail.action))
         this.addEventListener('windowchange', () => this.#onWindowChange())
         this.#onWindowChange()
@@ -195,6 +199,8 @@ export class JseeApp extends HTMLElement {
         const y = clientWidth >= 1000 ? 24 : 250
         const frame = document.createElement('jsee-window')
         frame.setAttribute('window-title', 'About JSEE Keeper')
+        frame.setAttribute('closable', '')
+        frame.hidden = true // Opened from the Help menu.
         frame.dataset.ref = 'about'
         frame.append(about)
         this.#refs.workspace.append(frame)
@@ -222,7 +228,10 @@ export class JseeApp extends HTMLElement {
             {label: 'Edit'},
             {label: 'View'},
             {label: 'Tools'},
-            {label: 'Settings'},
+            {
+                label: 'Settings',
+                items: [{label: 'Game Folder\u2026', action: 'gameFolder', checked: Boolean(getGame())}],
+            },
             {
                 label: 'Window',
                 items: [
@@ -238,6 +247,7 @@ export class JseeApp extends HTMLElement {
             {
                 label: 'Help',
                 items: [
+                    {label: 'Welcome', action: 'welcome'},
                     {label: 'About JSEE Keeper', action: 'about', disabled: !this.#refs.about},
                     {label: 'Source Code', action: 'source'},
                 ],
@@ -252,6 +262,10 @@ export class JseeApp extends HTMLElement {
             this.save()
         } else if (action === 'about') {
             this.#refs.about?.show()
+        } else if (action === 'welcome') {
+            this.#refs.welcome.show()
+        } else if (action === 'gameFolder') {
+            this.#refs.folderInput.click()
         } else if (action === 'source') {
             window.open(SOURCE_URL, '_blank', 'noopener')
         } else if (action === 'cascade') {
@@ -269,12 +283,11 @@ export class JseeApp extends HTMLElement {
 
     /** Arranges the windows of a saved game the first time one is opened. */
     #showDocumentWindows() {
-        const {welcome, document: character, game, about, workspace} = this.#refs
+        const {welcome, document: character, game, workspace} = this.#refs
         if (!character.hidden) {
             return
         }
-        welcome.hidden = true
-        about?.minimize()
+        welcome.close()
         const {clientWidth, clientHeight} = workspace
         character.hidden = false
         game.hidden = false
@@ -288,6 +301,21 @@ export class JseeApp extends HTMLElement {
             character.maximize()
         }
         character.activate()
+    }
+
+    /** The game folder is where the pickers get icons and descriptions from. */
+    async #onGameFolder(input) {
+        const files = [...input.files]
+        input.value = ''
+        if (!files.length) {
+            return
+        }
+        this.#setStatus('Reading the game folder...')
+        const found = await useGameFolder(files)
+        this.#setStatus(found
+            ? 'Game folder connected: icons and descriptions come from your game'
+            : 'That folder does not contain a game (no chitin.key found)')
+        this.#onWindowChange()
     }
 
     async #restore() {

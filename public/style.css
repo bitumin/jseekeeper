@@ -843,3 +843,153 @@ jsee-spells {
     clip-path: inset(50%);
     white-space: nowrap;
 }
+
+/* --- Item and spell picker --- */
+
+.picker-dialog {
+    width: min(860px, 96vw);
+}
+
+dialog .picker-body {
+    display: grid;
+    grid-template: "categories results preview" minmax(0, 1fr) "buttons buttons buttons" auto / 170px minmax(0, 1fr) 300px;
+    gap: 8px 10px;
+    height: min(520px, 76vh);
+}
+
+.picker-categories,
+.picker-results,
+.picker-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+}
+
+.picker-categories {
+    grid-area: categories;
+}
+
+.picker-categories > select {
+    flex: 1;
+    min-height: 0;
+}
+
+.picker-results {
+    grid-area: results;
+}
+
+.picker-list {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    background: #fff;
+    list-style: none;
+}
+
+.picker-list > li {
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    padding: 2px 6px;
+    cursor: default;
+    user-select: none;
+}
+
+.picker-list > li.selected {
+    background: var(--selection);
+    color: #fff;
+}
+
+.picker-resource {
+    color: #606060;
+}
+
+li.selected > .picker-resource {
+    color: #c0c0c0;
+}
+
+.picker-preview {
+    grid-area: preview;
+    gap: 8px;
+}
+
+.picker-heading {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 68px;
+}
+
+.picker-icon {
+    flex: none;
+    image-rendering: pixelated;
+}
+
+.picker-name {
+    font-weight: bold;
+}
+
+.picker-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px 12px;
+    margin: 0;
+}
+
+.picker-facts > dt {
+    color: #404040;
+}
+
+.picker-facts > dd {
+    margin: 0;
+}
+
+.picker-description {
+    flex: 1;
+    min-height: 0;
+    padding: 6px 8px;
+    overflow-y: auto;
+    background: #fff;
+    font: 12px/1.5 Tahoma, Verdana, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: auto;
+    white-space: pre-wrap;
+}
+
+.picker-description > p {
+    margin: 0 0 8px;
+    white-space: normal;
+}
+
+.picker-hint {
+    color: #404040;
+}
+
+.picker-buttons {
+    display: flex;
+    grid-area: buttons;
+    gap: 6px;
+    align-items: center;
+}
+
+.picker-buttons > input {
+    width: 90px;
+}
+
+.picker-spacer {
+    flex: 1;
+}
+
+.records-panel td.record-pick {
+    display: flex;
+    align-items: center;
+}
+
+.record-pick > button {
+    min-width: 0;
+    min-height: 0;
+    margin-right: 2px;
+    padding: 0 5px;
+}

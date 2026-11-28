@@ -30,7 +30,3 @@ export function loadCreatureNames(editor) {
 function gameOf(editor) {
     return /^B[GD]/i.test(editor.read('masterArea')) ? 'bgee' : 'bg2ee'
 }
-
-/** "Fireball [SPWI304]" is what the pickers offer; anything else is taken as a resource name typed by hand. */
-export const pickerLabel = (resource, name) => `${name} [${resource}]`
-export const resourceOfPick = text => (text.match(/\[([^\]]*)\]\s*$/)?.[1] ?? text).trim().toUpperCase()

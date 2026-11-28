@@ -1,4 +1,6 @@
-import {loadItemsAndSpells, pickerLabel, resourceOfPick} from '../lib/gameData.js'
+import {loadItemsAndSpells} from '../lib/gameData.js'
+import {SPELL_SCHOOLS} from '../data/categories.js'
+import {pick} from './jsee-picker.js'
 
 // How the save numbers spell types, and which spell file types (SPL) belong to each.
 const TYPES = [
@@ -8,7 +10,7 @@ const TYPES = [
 ]
 
 const escapeHtml = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
-const datalistId = type => `jsee-spell-list-${type}`
+const levelLabel = level => `Level ${level}`
 
 /**
  * <jsee-spells> edits the spell book of a character: `element.source = {editor, character}`.
@@ -30,14 +32,8 @@ export class JseeSpells extends HTMLElement {
         this.#wired = true
         this.addEventListener('change', event => this.#onChange(event))
         this.addEventListener('click', event => this.#onClick(event))
-        this.addEventListener('keydown', event => {
-            if (event.key === 'Enter' && event.target.dataset.role === 'pick') {
-                this.#add()
-            }
-        })
         loadItemsAndSpells().then(({spells}) => {
             this.#spells = spells
-            ensureDatalists(spells)
             this.refresh()
         })
     }
@@ -100,10 +96,7 @@ export class JseeSpells extends HTMLElement {
                 <select data-role="type" aria-label="Spell type">
                     ${TYPES.map(({id, label}) => `<option value="${id}"${id === type ? ' selected' : ''}>${label}</option>`).join('')}
                 </select>
-                <input data-role="pick" type="text" list="${datalistId(type)}" placeholder="Spell to add" aria-label="Spell to add"
-                       spellcheck="false" autocomplete="off">
-                <label>Level <input data-role="level" class="shorter-input" type="text" inputmode="numeric" autocomplete="off" value="1"></label>
-                <button data-role="add">Add</button>
+                <button data-role="add">Add Spell&hellip;</button>
                 <span class="records-count">${escapeHtml(this.#message || `${known.length} known`)}</span>
             </div>
             <div class="sunken-panel records-panel">
@@ -124,12 +117,6 @@ export class JseeSpells extends HTMLElement {
         if (control.dataset.role === 'type') {
             this.#type = Number(control.value)
             this.refresh()
-        } else if (control.dataset.role === 'pick') {
-            // Picking a known spell fills in its level.
-            const spell = this.#spells[resourceOfPick(control.value)]
-            if (spell) {
-                this.querySelector('[data-role="level"]').value = Math.max(1, spell[2])
-            }
         } else if (control.dataset.info) {
             const index = Number(control.dataset.info)
             this.#editor.writeRecord('memorization', index, {slots: control.value, slotsAfterEffects: control.value}, this.#character)
@@ -161,20 +148,35 @@ export class JseeSpells extends HTMLElement {
         }
     }
 
-    #add() {
-        const resource = resourceOfPick(this.querySelector('[data-role="pick"]').value)
-        const level = Number(this.querySelector('[data-role="level"]').value)
-        if (!resource || !Number.isInteger(level) || level < 1 || level > 9) {
-            this.#message = 'Pick a spell and a level from 1 to 9'
-            this.refresh()
+    async #add() {
+        const {label, splTypes} = TYPES.find(type => type.id === this.#type)
+        const entries = Object.entries(this.#spells)
+            .filter(([, [, splType]]) => splTypes.includes(splType))
+            .map(([resource, [name, , level, school]]) => ({
+                resource,
+                name,
+                category: levelLabel(Math.max(1, level)),
+                facts: [
+                    ['Type', label],
+                    ['Level', String(Math.max(1, level))],
+                    ['School', SPELL_SCHOOLS[school] ?? String(school)],
+                ],
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name))
+        const levels = [...new Set(entries.map(entry => entry.category))].sort()
+        const resource = await pick({kind: 'spell', title: `Add a ${label.toLowerCase()} spell`, entries, categories: [{categories: levels}]})
+        if (!resource) {
             return
         }
+
         const known = this.#editor.readRecords('knownSpells', this.#character)
         if (known.some(spell => spell.type === this.#type && spell.resource.toUpperCase() === resource)) {
             this.#message = `${resource} is already known`
             this.refresh()
             return
         }
+        // Spells the editor has no data for (from a mod, say) are added as first level ones.
+        const level = Math.max(1, this.#spells[resource]?.[2] ?? 1)
         const index = this.#editor.addRecord('knownSpells', {}, this.#character)
         if (!this.#editor.writeRecord('knownSpells', index, {resource, level: level - 1, type: this.#type}, this.#character)) {
             this.#editor.removeRecord('knownSpells', index, this.#character)
@@ -193,23 +195,6 @@ export class JseeSpells extends HTMLElement {
 
     #notify() {
         this.dispatchEvent(new CustomEvent('fieldchange', {bubbles: true, detail: {field: 'spells', character: this.#character}}))
-    }
-}
-
-/** One list of suggestions per spell type, shared by the page. */
-function ensureDatalists(spells) {
-    for (const {id, splTypes} of TYPES) {
-        if (document.getElementById(datalistId(id))) {
-            continue
-        }
-        const list = document.createElement('datalist')
-        list.id = datalistId(id)
-        list.innerHTML = Object.entries(spells)
-            .filter(([, [, splType]]) => splTypes.includes(splType))
-            .sort(([, [a]], [, [b]]) => a.localeCompare(b))
-            .map(([resource, [name]]) => `<option value="${escapeHtml(pickerLabel(resource, name))}"></option>`)
-            .join('')
-        document.body.append(list)
     }
 }
 

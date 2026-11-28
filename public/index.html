@@ -34,12 +34,14 @@
 	<link rel="modulepreload" href="/src/components/jsee-character.js">
 	<link rel="modulepreload" href="/src/components/jsee-inventory.js">
 	<link rel="modulepreload" href="/src/components/jsee-menubar.js">
+	<link rel="modulepreload" href="/src/components/jsee-picker.js">
 	<link rel="modulepreload" href="/src/components/jsee-records.js">
 	<link rel="modulepreload" href="/src/components/jsee-spells.js">
 	<link rel="modulepreload" href="/src/components/jsee-tabs.js">
 	<link rel="modulepreload" href="/src/components/jsee-window.js">
 	<link rel="modulepreload" href="/src/data/alignments.js">
 	<link rel="modulepreload" href="/src/data/animations.js">
+	<link rel="modulepreload" href="/src/data/categories.js">
 	<link rel="modulepreload" href="/src/data/classes.js">
 	<link rel="modulepreload" href="/src/data/creatureFlags.js">
 	<link rel="modulepreload" href="/src/data/eas.js">
@@ -53,7 +55,9 @@
 	<link rel="modulepreload" href="/src/data/states.js">
 	<link rel="modulepreload" href="/src/data/structs.js">
 	<link rel="modulepreload" href="/src/lib/GamV20Editor.js">
+	<link rel="modulepreload" href="/src/lib/GameFiles.js">
 	<link rel="modulepreload" href="/src/lib/gameData.js">
+	<link rel="modulepreload" href="/src/lib/gameFolder.js">
 	<link rel="modulepreload" href="/src/lib/storage.js">
 	<link rel="modulepreload" href="/src/utils/time.js">
 	<!-- modulepreload:end -->
@@ -139,11 +143,18 @@
 				<li><strong>Resistances and saving throws</strong>, and armour class modifiers.</li>
 				<li><strong>Weapon proficiencies:</strong> add, remove or change the stars of any proficiency and fighting style.</li>
 				<li><strong>Effects:</strong> the list of permanent and temporary effects on a character.</li>
+				<li><strong>Inventory:</strong> every equipment and backpack slot, with an item browser by category, charges and the identified flag.</li>
+				<li><strong>Spells:</strong> known wizard, priest and innate spells, memorized copies and spell slots per level.</li>
 				<li><strong>Appearance:</strong> portrait, animation and colours.</li>
 				<li><strong>Flags and scripts:</strong> state flags, creature flags and the AI scripts a character uses.</li>
 				<li><strong>Party:</strong> gold and reputation, and the characters that are waiting outside the party.</li>
 				<li><strong>Game:</strong> global variables and journal entries.</li>
 			</ul>
+
+			<h2>Icons and descriptions</h2>
+			<p>The item and spell browsers list everything by name. To also see icons and the in-game descriptions,
+				choose <em>Settings &gt; Game Folder</em> and pick the folder where the game is installed: they are
+				read from your own copy of the game, in your browser, and nothing is uploaded.</p>
 
 			<h2>Where are my saved games?</h2>
 			<p>Each save is a folder that contains a <code>BALDUR.gam</code> file. For Baldur's Gate II: Enhanced Edition the folders are in:</p>

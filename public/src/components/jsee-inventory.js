@@ -1,4 +1,6 @@
-import {loadItemsAndSpells, pickerLabel, resourceOfPick} from '../lib/gameData.js'
+import {loadItemsAndSpells} from '../lib/gameData.js'
+import {ITEM_CATEGORIES, SLOT_CATEGORIES, itemCategoryOf} from '../data/categories.js'
+import {pick} from './jsee-picker.js'
 
 const SLOT_NAMES = [
     'Helmet', 'Armor', 'Shield', 'Gloves', 'Left Ring', 'Right Ring', 'Amulet', 'Belt', 'Boots',
@@ -10,19 +12,18 @@ const SLOT_NAMES = [
     'Magic Weapon',
 ]
 const FLAG_IDENTIFIED = 1
-const DATALIST_ID = 'jsee-item-list'
 
 const escapeHtml = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 
 /**
  * <jsee-inventory> edits the items a character wears and carries: `element.source = {editor, character}`.
- * Typing a resource name (or picking an item from the suggestions) in an empty slot adds the item;
- * emptying the box removes it. Fires bubbling "fieldchange" after every change.
+ * The button of a slot opens the item picker; a resource name can also be typed. Emptying the box removes the item. Fires bubbling "fieldchange" after every change.
  */
 export class JseeInventory extends HTMLElement {
     #editor = null
     #character = 0
     #items = {}
+    #entries = [] // What the picker lists
     #wired = false
 
     connectedCallback() {
@@ -32,15 +33,31 @@ export class JseeInventory extends HTMLElement {
         this.#wired = true
         this.addEventListener('change', event => this.#onChange(event))
         this.addEventListener('click', event => {
-            const row = event.target.closest('[data-role="clear"]')?.closest('tr')
-            if (row) {
+            const role = event.target.closest('[data-role]')?.dataset.role
+            const row = event.target.closest('tr[data-slot]')
+            if (row && role === 'clear') {
                 this.#editor.clearItem(this.#character, Number(row.dataset.slot))
                 this.#changed(row.dataset.slot, 'resource')
+            } else if (row && role === 'pick') {
+                this.#pick(Number(row.dataset.slot))
             }
         })
         loadItemsAndSpells().then(({items}) => {
             this.#items = items
-            ensureDatalist(items)
+            this.#entries = Object.entries(items)
+                .map(([resource, [name, type, stack, price, weight, ...charges]]) => ({
+                    resource,
+                    name,
+                    category: itemCategoryOf(type),
+                    facts: [
+                        ['Category', itemCategoryOf(type)],
+                        ['Price', String(price)],
+                        ['Weight', String(weight)],
+                        ...(stack > 1 ? [['Stacks up to', String(stack)]] : []),
+                        ...(charges.some(Boolean) ? [['Charges', charges.join(' / ')]] : []),
+                    ],
+                }))
+                .sort((a, b) => a.name.localeCompare(b.name))
             this.refresh()
         })
     }
@@ -70,8 +87,11 @@ export class JseeInventory extends HTMLElement {
                                                 aria-label="${field} of ${SLOT_NAMES[slot]}" value="${item ? item[field] : ''}"${item ? '' : ' disabled'}></td>`
             return `<tr data-slot="${slot}"${item ? '' : ' class="empty-slot"'}>
                         <th scope="row">${SLOT_NAMES[slot]}</th>
-                        <td><input data-column="resource" type="text" list="${DATALIST_ID}" spellcheck="false" autocomplete="off"
-                                   aria-label="Item in ${SLOT_NAMES[slot]}" placeholder="empty" value="${escapeHtml(resource)}"></td>
+                        <td class="record-pick">
+                            <input data-column="resource" type="text" maxlength="8" spellcheck="false" autocomplete="off"
+                                   aria-label="Item in ${SLOT_NAMES[slot]}" placeholder="empty" value="${escapeHtml(resource)}">
+                            <button data-role="pick" aria-label="Choose an item for ${SLOT_NAMES[slot]}" title="Choose an item">&hellip;</button>
+                        </td>
                         <td class="record-description">${escapeHtml(name)}</td>
                         ${number('charges1')}${number('charges2')}${number('charges3')}
                         <td class="record-check"><input type="checkbox" id="identified-${slot}" data-column="identified"
@@ -92,7 +112,7 @@ export class JseeInventory extends HTMLElement {
                     <tbody>${rows.join('')}</tbody>
                 </table>
             </div>
-            <p class="records-note">Type an item's name or resource (for instance SW1H01) in a slot to put it there.</p>`
+            <p class="records-note">Use the &hellip; button of a slot to choose an item, or type its resource name (for instance SW1H01).</p>`
         this.querySelector('.records-panel').scrollTop = scrollTop
     }
 
@@ -107,15 +127,7 @@ export class JseeInventory extends HTMLElement {
         const current = this.#editor.inventory(this.#character)[slot].item
 
         if (column === 'resource') {
-            const resource = resourceOfPick(control.value)
-            if (resource === '') {
-                this.#editor.clearItem(this.#character, slot)
-            } else if (!current || current.resource.toUpperCase() !== resource) {
-                // A new item starts with the charges a fresh copy has; stackable items start as a single one.
-                const [, , stack = 0, ...charges] = this.#items[resource] ?? []
-                const [charges1 = 0, charges2 = 0, charges3 = 0] = stack > 1 ? [1] : charges
-                this.#editor.setItem(this.#character, slot, {resource, charges1, charges2, charges3})
-            }
+            this.#put(slot, control.value.trim().toUpperCase())
         } else if (current && column === 'identified') {
             const flags = control.checked ? current.flags | FLAG_IDENTIFIED : current.flags & ~FLAG_IDENTIFIED
             this.#editor.setItem(this.#character, slot, {flags: flags >>> 0})
@@ -125,25 +137,40 @@ export class JseeInventory extends HTMLElement {
         this.#changed(slot, column)
     }
 
+    /** Puts an item in a slot (or empties it), unless that item is already there. */
+    #put(slot, resource) {
+        const current = this.#editor.inventory(this.#character)[slot].item
+        if (resource === '') {
+            this.#editor.clearItem(this.#character, slot)
+        } else if (!current || current.resource.toUpperCase() !== resource) {
+            // A new item starts with the charges a fresh copy has; stackable items start as a single one.
+            const [, , stack = 0, , , ...charges] = this.#items[resource] ?? []
+            const [charges1 = 0, charges2 = 0, charges3 = 0] = stack > 1 ? [1] : charges
+            this.#editor.setItem(this.#character, slot, {resource, charges1, charges2, charges3})
+        }
+    }
+
+    async #pick(slot) {
+        const current = this.#editor.inventory(this.#character)[slot].item
+        const resource = await pick({
+            kind: 'item',
+            title: `Choose an item for ${SLOT_NAMES[slot]}`,
+            entries: this.#entries,
+            categories: ITEM_CATEGORIES.map(({group, categories}) => ({group, categories: categories.map(category => category.label)})),
+            category: SLOT_CATEGORIES[slot],
+            selected: current?.resource,
+        })
+        if (resource) {
+            this.#put(slot, resource)
+            this.#changed(slot, 'resource')
+        }
+    }
+
     #changed(slot, column) {
         this.refresh()
         this.querySelector(`tr[data-slot="${slot}"] [data-column="${column}"]`)?.focus()
         this.dispatchEvent(new CustomEvent('fieldchange', {bubbles: true, detail: {field: 'items', character: this.#character}}))
     }
-}
-
-/** One list of suggestions shared by every item box of the page. */
-function ensureDatalist(items) {
-    if (document.getElementById(DATALIST_ID)) {
-        return
-    }
-    const list = document.createElement('datalist')
-    list.id = DATALIST_ID
-    list.innerHTML = Object.entries(items)
-        .sort(([, [a]], [, [b]]) => a.localeCompare(b))
-        .map(([resource, [name]]) => `<option value="${escapeHtml(pickerLabel(resource, name))}"></option>`)
-        .join('')
-    document.body.append(list)
 }
 
 customElements.define('jsee-inventory', JseeInventory)

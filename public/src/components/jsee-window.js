@@ -7,7 +7,8 @@ let topZIndex = 1
 /**
  * <jsee-window window-title="Game" x="8" y="8" width="600" height="300"> is a window inside a workspace
  * (its positioned parent): it can be moved by its title bar, resized by its right and bottom edges,
- * minimized to the bottom of the workspace, maximized to fill it and restored. It cannot be closed.
+ * minimized to the bottom of the workspace, maximized to fill it and restored. With the `closable`
+ * attribute it also has a close button, which hides it; show() brings it back.
  * `height` may be left out for a window as tall as its content.
  *
  * The `state` attribute is "normal", "minimized" or "maximized"; `active` marks the window on top.
@@ -33,6 +34,7 @@ export class JseeWindow extends HTMLElement {
             <div class="title-bar-controls">
                 <button data-control="minimize"></button>
                 <button data-control="maximize"></button>
+                ${this.hasAttribute('closable') ? '<button data-control="close" aria-label="Close"></button>' : ''}
             </div>`
         this.#title = titleBar.querySelector('.title-bar-text > span:last-child')
         this.#title.textContent = this.getAttribute('window-title') ?? ''
@@ -75,6 +77,8 @@ export class JseeWindow extends HTMLElement {
                 this.state === 'minimized' ? this.restore() : this.minimize()
             } else if (control === 'maximize') {
                 this.state === 'maximized' ? this.restore() : this.maximize()
+            } else if (control === 'close') {
+                this.close()
             }
         })
         for (const handle of handles) {
@@ -113,6 +117,13 @@ export class JseeWindow extends HTMLElement {
     restore() {
         this.#setState('normal')
         this.activate()
+    }
+
+    /** Hides the window; it keeps its place and size for the next show(). */
+    close() {
+        this.hidden = true
+        this.removeAttribute('active')
+        this.#changed()
     }
 
     /** Shows the window (restoring it when minimized) and brings it to the front. */

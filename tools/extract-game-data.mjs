@@ -4,12 +4,12 @@
 //
 // For each game it reads chitin.key, the BIF archives it points to, the override folder and dialog.tlk
 // (set LANGUAGE to use another one than en_US), and writes:
-//   items.js               item resource -> [name, item type, maximum stack, charges of each ability]
-//   spells.js              spell resource -> [name, spell type, level]
+//   items.js               item resource -> [name, item type, maximum stack, price, weight, charges of each ability]
+//   spells.js              spell resource -> [name, spell type, level, school]
 //   creatureNames.<id>.js  string reference -> creature name, one file per game
 // Items and spells of all the games are merged; when two games define the same resource the first one
 // listed wins. String references differ between games, hence one creature table each.
-// Only names are extracted, no descriptions. The editor loads these tables on demand.
+// Only names and numbers are extracted, no descriptions or images. The editor loads these tables on demand.
 import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, writeFileSync} from 'node:fs'
 import {basename, dirname, extname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -161,11 +161,11 @@ for (const [id, gameDir] of games) {
             while (charges.length && charges.at(-1) === 0) {
                 charges.pop()
             }
-            items[name] = [itemName, data.readUInt16LE(0x1c), data.readUInt16LE(0x38), ...charges]
+            items[name] = [itemName, data.readUInt16LE(0x1c), data.readUInt16LE(0x38), data.readUInt32LE(0x34), data.readUInt32LE(0x4c), ...charges]
         } else if (type === TYPE_SPL && signature === 'SPL V1  ') {
             const spellName = nameOf(data.readUInt32LE(0x08))
             if (spellName && !Object.hasOwn(spells, name)) {
-                spells[name] = [spellName, data.readUInt16LE(0x1c), data.readUInt32LE(0x34)]
+                spells[name] = [spellName, data.readUInt16LE(0x1c), data.readUInt32LE(0x34), data.readUInt8(0x25)]
             }
         } else if (type === TYPE_CRE && signature === 'CRE V1.0') {
             for (const offset of [0x08, 0x0c]) {
@@ -197,8 +197,8 @@ function write(file, exportName, comment, table, key = name => JSON.stringify(na
 }
 
 mkdirSync(outDir, {recursive: true})
-write('items.js', 'items', 'Item resource -> [name, item type, maximum stack, charges of each ability...]', items)
-write('spells.js', 'spells', 'Spell resource -> [name, spell type (1 wizard, 2 priest, 4 innate), level]', spells)
+write('items.js', 'items', 'Item resource -> [name, item type, maximum stack, price, weight, charges of each ability...]', items)
+write('spells.js', 'spells', 'Spell resource -> [name, spell type (1 wizard, 2 priest, 4 innate), level, school]', spells)
 for (const [id] of games) {
     write(`creatureNames.${id}.js`, 'creatureNames', `String reference -> creature name (${id})`, creatureNames[id], name => name)
 }
