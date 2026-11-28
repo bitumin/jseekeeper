@@ -1,0 +1,287 @@
+/* Layout on top of 98.css. Sizes are fixed on purpose: the app mimics a classic 800x600 desktop program. */
+
+jsee-app {
+    display: block;
+    text-align: center;
+}
+
+jsee-character,
+jsee-tabs {
+    display: block;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+/* --- Window chrome --- */
+
+.title-bar {
+    position: relative;
+}
+
+.title-bar-text {
+    padding-left: 22px;
+}
+
+.logo {
+    position: absolute;
+    top: 0;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    background: url("/favicon.png") center / 20px 20px;
+}
+
+.window-body {
+    margin: 0;
+}
+
+.outer-window {
+    display: inline-block;
+    width: 800px;
+    height: 626px;
+    text-align: left;
+}
+
+.inner-window {
+    width: 770px;
+}
+
+.sunken {
+    padding: 2px;
+    box-shadow: inset -1px -1px #fff, inset 1px 1px grey, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a;
+}
+
+.workspace {
+    height: 532px;
+    background: #808080;
+    overflow: auto;
+}
+
+.document-body {
+    height: 306px;
+}
+
+.status {
+    min-height: 23px;
+    padding-left: 4px;
+    line-height: 23px;
+}
+
+/* --- Toolbars --- */
+
+.toolbar {
+    padding-left: 4px;
+}
+
+.toolbar > button {
+    min-width: unset;
+    padding: 0 5px;
+    box-shadow: none;
+}
+
+.toolbar-separator {
+    height: 5px;
+    box-shadow: inset -1px -1px #fff, inset 0 1px grey, inset 1px -2px grey, inset 2px 2px #fff;
+    clip-path: inset(0 2px 2px 2px);
+}
+
+.icons-toolbar {
+    display: flex;
+    gap: 2px;
+    height: 21px;
+}
+
+.icons-toolbar > button {
+    width: 23px;
+    height: 24px;
+    margin-top: -3px;
+    padding: 0;
+    background: center / contain no-repeat;
+}
+
+.icons-toolbar > button:disabled {
+    opacity: 0.5;
+}
+
+.icons-toolbar > .open-button {
+    background-image: url("/open.png");
+}
+
+.icons-toolbar > .save-button {
+    background-image: url("/save.png");
+}
+
+/* --- Character window --- */
+
+.character-window {
+    display: flex;
+    gap: 8px;
+    padding: 8px 0 0 8px;
+}
+
+.portrait-column {
+    display: flex;
+    flex-direction: column;
+    width: 110px;
+}
+
+.portrait {
+    height: 173px;
+    margin: 2px 0;
+    background-size: cover;
+    box-shadow: inset -1px -1px #fff, inset 1px 1px grey, inset -1px -1px #dfdfdf, inset 1px 1px #0a0a0a;
+}
+
+.character-selector {
+    margin: 12px 0 0;
+}
+
+.character-selector:disabled {
+    opacity: 0.5;
+}
+
+.tabs-column {
+    width: 630px;
+}
+
+/* --- Tabs --- */
+
+.tabs {
+    display: flex;
+    align-items: flex-end;
+}
+
+.tab {
+    position: relative;
+    height: 10px;
+    margin: 0 0 2px -2px;
+    padding: 5px 8px 7px;
+    border-radius: 3px 2px 0 0;
+    background: silver;
+    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px grey, inset 2px 2px #dfdfdf;
+    clip-path: inset(0 0 2px 0);
+    cursor: default;
+    user-select: none;
+}
+
+.tab:first-child {
+    margin-left: 0;
+}
+
+.tab.active {
+    z-index: 1;
+    height: 14px;
+    margin-bottom: 0;
+}
+
+.tab:focus-visible {
+    outline: 1px dotted #000;
+    outline-offset: -5px;
+}
+
+.tab-contents {
+    box-sizing: border-box;
+    height: 264px;
+    margin-top: -4px;
+    padding: 2px;
+    background: silver;
+    box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px grey, inset 2px 2px #dfdfdf;
+}
+
+.tab-content {
+    display: none;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 10px 10px 0 12px;
+    overflow: auto; /* A panel never spills out of its box, whatever the font metrics. */
+}
+
+.tab-content.active {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+/* --- Fields --- */
+
+.field-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--columns, 1), max-content);
+    gap: 6px 12px;
+    align-items: center;
+}
+
+.field-grid > .field-row {
+    margin: 0;
+}
+
+.field-row > label {
+    min-width: 60px;
+}
+
+.field-row > label.long-label {
+    min-width: 80px;
+}
+
+.field-separator {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    border-top: 2px solid #000;
+}
+
+.shorter-input {
+    width: 32px;
+}
+
+.short-input {
+    width: 38px;
+}
+
+.long-input {
+    width: 98px;
+}
+
+.levels > input + input {
+    margin-left: 1px;
+}
+
+select:focus {
+    color: #000;
+    background-color: #fff;
+}
+
+fieldset {
+    margin: 0;
+}
+
+.abilities-grid {
+    padding-top: 0;
+}
+
+.thief-skills {
+    margin-left: auto;
+}
+
+.characteristics-grid label {
+    min-width: 83px;
+}
+
+.characteristics-grid select {
+    min-width: 172px;
+}
+
+.saving-throws label {
+    min-width: 130px;
+}
+
+.proficiencies-grid {
+    column-gap: 24px;
+}
+
+.proficiencies-grid label {
+    min-width: 125px;
+}
