@@ -41,15 +41,13 @@ npm run preloads
 
 ## Game data
 
-The names of items, spells and creatures under `public/src/data/game/` are generated from installed copies
-of the games (only names, no descriptions). To regenerate them, for instance after a game update:
+The names and stats of items and spells, and the names of creatures, under `public/src/data/game/` are
+generated from installed copies of the games. Only names and numbers are taken: no descriptions and no
+images. The icons of the editor are its own (`public/src/data/icons.js`). To regenerate them, for instance after a game update:
 
 ```bash
 node tools/extract-game-data.mjs bg2ee="/path/to/Baldur's Gate II Enhanced Edition" bgee="/path/to/Baldur's Gate Enhanced Edition"
 ```
-
-Descriptions and icons are not part of the repository. The pickers read them at run time from the game
-folder the user chooses under *Settings > Game Folder* (`public/src/lib/GameFiles.js`).
 
 ## Layout
 

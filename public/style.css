@@ -891,8 +891,8 @@ dialog .picker-body {
 
 .picker-list > li {
     display: flex;
-    gap: 12px;
-    justify-content: space-between;
+    gap: 6px;
+    align-items: center;
     padding: 2px 6px;
     cursor: default;
     user-select: none;
@@ -920,51 +920,68 @@ li.selected > .picker-resource {
     display: flex;
     gap: 10px;
     align-items: center;
-    min-height: 68px;
 }
 
-.picker-icon {
-    flex: none;
-    image-rendering: pixelated;
+.picker-icon > svg {
+    display: block;
+    width: 48px;
+    height: 48px;
 }
 
 .picker-name {
     font-weight: bold;
 }
 
+.picker-details {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 10px;
+    overflow-y: auto;
+    background: #fff;
+}
+
 .picker-facts {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: 2px 12px;
+    gap: 3px 12px;
     margin: 0;
 }
 
 .picker-facts > dt {
-    color: #404040;
+    color: #505050;
 }
 
 .picker-facts > dd {
     margin: 0;
 }
 
-.picker-description {
-    flex: 1;
-    min-height: 0;
-    padding: 6px 8px;
-    overflow-y: auto;
-    background: #fff;
-    font: 12px/1.5 Tahoma, Verdana, "Segoe UI", sans-serif;
-    -webkit-font-smoothing: auto;
-    white-space: pre-wrap;
+.picker-details h3 {
+    margin: 12px 0 4px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid var(--grid-line);
+    font-size: 11px;
 }
 
-.picker-description > p {
-    margin: 0 0 8px;
-    white-space: normal;
+.picker-details ul {
+    margin: 0;
+    padding-left: 16px;
+}
+
+.picker-details li {
+    margin-bottom: 2px;
 }
 
 .picker-hint {
     color: #404040;
+}
+
+.jsee-icon {
+    flex: none;
+    vertical-align: -3px;
+}
+
+.picker-entry-name {
+    flex: 1;
 }
 
 .picker-buttons {

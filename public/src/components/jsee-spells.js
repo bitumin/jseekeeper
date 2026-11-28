@@ -1,5 +1,6 @@
-import {loadItemsAndSpells} from '../lib/gameData.js'
-import {SPELL_SCHOOLS} from '../data/categories.js'
+import {loadItemsAndSpells, loadStats} from '../lib/gameData.js'
+import {describeSpell} from '../lib/describe.js'
+import {spellIcon} from '../data/icons.js'
 import {pick} from './jsee-picker.js'
 
 // How the save numbers spell types, and which spell file types (SPL) belong to each.
@@ -71,14 +72,17 @@ export class JseeSpells extends HTMLElement {
         }
 
         const known = editor.readRecords('knownSpells', character)
-            .map((spell, index) => ({...spell, index, name: this.#spells[spell.resource.toUpperCase()]?.[0] ?? ''}))
+            .map((spell, index) => {
+                const [name = '', , , school] = this.#spells[spell.resource.toUpperCase()] ?? []
+                return {...spell, index, name, school}
+            })
             .filter(spell => spell.type === type)
             .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
         const rows = known.map(spell => `
             <tr data-index="${spell.index}" data-level="${spell.level}" data-resource="${escapeHtml(spell.resource)}">
                 <td class="record-number">${spell.level + 1}</td>
                 <td class="record-description">${escapeHtml(spell.resource)}</td>
-                <td class="record-description">${escapeHtml(spell.name)}</td>
+                <td class="record-description">${spell.name ? spellIcon(spell.school, 16) : ''} ${escapeHtml(spell.name)}</td>
                 <td class="record-stepper">
                     <button data-role="forget" aria-label="Memorize one less" title="Memorize one less">&minus;</button>
                     <span>${copies.get(`${spell.level}:${spell.resource.toUpperCase()}`) ?? 0}</span>
@@ -150,21 +154,19 @@ export class JseeSpells extends HTMLElement {
 
     async #add() {
         const {label, splTypes} = TYPES.find(type => type.id === this.#type)
+        const {spellStats} = await loadStats()
         const entries = Object.entries(this.#spells)
             .filter(([, [, splType]]) => splTypes.includes(splType))
-            .map(([resource, [name, , level, school]]) => ({
+            .map(([resource, spell]) => ({
                 resource,
-                name,
-                category: levelLabel(Math.max(1, level)),
-                facts: [
-                    ['Type', label],
-                    ['Level', String(Math.max(1, level))],
-                    ['School', SPELL_SCHOOLS[school] ?? String(school)],
-                ],
+                name: spell[0],
+                category: levelLabel(Math.max(1, spell[2])),
+                icon: spellIcon(spell[3], 16),
+                describe: () => describeSpell(spell, label, spellStats[resource]),
             }))
             .sort((a, b) => a.name.localeCompare(b.name))
         const levels = [...new Set(entries.map(entry => entry.category))].sort()
-        const resource = await pick({kind: 'spell', title: `Add a ${label.toLowerCase()} spell`, entries, categories: [{categories: levels}]})
+        const resource = await pick({title: `Add a ${label.toLowerCase()} spell`, entries, categories: [{categories: levels}]})
         if (!resource) {
             return
         }

@@ -2,6 +2,7 @@
 // only fetched when a view needs them, and the editor works without them: names are simply not shown.
 
 let itemsAndSpells
+let stats
 const creatureNames = new Map()
 
 /** @returns {Promise<{items: Object, spells: Object}>} resource -> [name, ...] (see the generated files) */
@@ -10,6 +11,17 @@ export function loadItemsAndSpells() {
         .then(([{items}, {spells}]) => ({items, spells}))
         .catch(() => ({items: {}, spells: {}}))
     return itemsAndSpells
+}
+
+/**
+ * What items and spells do: larger than the name tables, and only the pickers need it.
+ * @returns {Promise<{itemStats: Object, spellStats: Object}>}
+ */
+export function loadStats() {
+    stats ??= Promise.all([import('../data/game/itemStats.js'), import('../data/game/spellStats.js')])
+        .then(([{itemStats}, {spellStats}]) => ({itemStats, spellStats}))
+        .catch(() => ({itemStats: {}, spellStats: {}}))
+    return stats
 }
 
 /**

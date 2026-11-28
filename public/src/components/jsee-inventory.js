@@ -1,4 +1,6 @@
-import {loadItemsAndSpells} from '../lib/gameData.js'
+import {loadItemsAndSpells, loadStats} from '../lib/gameData.js'
+import {describeItem} from '../lib/describe.js'
+import {itemIcon} from '../data/icons.js'
 import {ITEM_CATEGORIES, SLOT_CATEGORIES, itemCategoryOf} from '../data/categories.js'
 import {pick} from './jsee-picker.js'
 
@@ -24,6 +26,7 @@ export class JseeInventory extends HTMLElement {
     #character = 0
     #items = {}
     #entries = [] // What the picker lists
+    #stats = {} // Loaded when the picker is first opened
     #wired = false
 
     connectedCallback() {
@@ -45,17 +48,12 @@ export class JseeInventory extends HTMLElement {
         loadItemsAndSpells().then(({items}) => {
             this.#items = items
             this.#entries = Object.entries(items)
-                .map(([resource, [name, type, stack, price, weight, ...charges]]) => ({
+                .map(([resource, item]) => ({
                     resource,
-                    name,
-                    category: itemCategoryOf(type),
-                    facts: [
-                        ['Category', itemCategoryOf(type)],
-                        ['Price', String(price)],
-                        ['Weight', String(weight)],
-                        ...(stack > 1 ? [['Stacks up to', String(stack)]] : []),
-                        ...(charges.some(Boolean) ? [['Charges', charges.join(' / ')]] : []),
-                    ],
+                    name: item[0],
+                    category: itemCategoryOf(item[1]),
+                    icon: itemIcon(itemCategoryOf(item[1]), 16),
+                    describe: () => describeItem(item, this.#stats[resource]),
                 }))
                 .sort((a, b) => a.name.localeCompare(b.name))
             this.refresh()
@@ -82,7 +80,8 @@ export class JseeInventory extends HTMLElement {
         const scrollTop = this.querySelector('.records-panel')?.scrollTop ?? 0
         const rows = inventory.map(({slot, item}) => {
             const resource = item?.resource ?? ''
-            const name = item ? this.#items[resource.toUpperCase()]?.[0] ?? '' : ''
+            const known = item && this.#items[resource.toUpperCase()]
+            const name = known ? `${itemIcon(itemCategoryOf(known[1]), 16)} ${escapeHtml(known[0])}` : ''
             const number = field => `<td><input data-column="${field}" type="text" inputmode="numeric" autocomplete="off"
                                                 aria-label="${field} of ${SLOT_NAMES[slot]}" value="${item ? item[field] : ''}"${item ? '' : ' disabled'}></td>`
             return `<tr data-slot="${slot}"${item ? '' : ' class="empty-slot"'}>
@@ -92,7 +91,7 @@ export class JseeInventory extends HTMLElement {
                                    aria-label="Item in ${SLOT_NAMES[slot]}" placeholder="empty" value="${escapeHtml(resource)}">
                             <button data-role="pick" aria-label="Choose an item for ${SLOT_NAMES[slot]}" title="Choose an item">&hellip;</button>
                         </td>
-                        <td class="record-description">${escapeHtml(name)}</td>
+                        <td class="record-description">${name}</td>
                         ${number('charges1')}${number('charges2')}${number('charges3')}
                         <td class="record-check"><input type="checkbox" id="identified-${slot}" data-column="identified"
                                    ${item && item.flags & FLAG_IDENTIFIED ? 'checked' : ''}${item ? '' : ' disabled'}><label for="identified-${slot}"><span class="visually-hidden">Identified</span></label></td>
@@ -151,9 +150,9 @@ export class JseeInventory extends HTMLElement {
     }
 
     async #pick(slot) {
+        this.#stats = (await loadStats()).itemStats
         const current = this.#editor.inventory(this.#character)[slot].item
         const resource = await pick({
-            kind: 'item',
             title: `Choose an item for ${SLOT_NAMES[slot]}`,
             entries: this.#entries,
             categories: ITEM_CATEGORIES.map(({group, categories}) => ({group, categories: categories.map(category => category.label)})),

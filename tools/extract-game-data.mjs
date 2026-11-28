@@ -6,13 +6,17 @@
 // (set LANGUAGE to use another one than en_US), and writes:
 //   items.js               item resource -> [name, item type, maximum stack, price, weight, charges of each ability]
 //   spells.js              spell resource -> [name, spell type, level, school]
+//   itemStats.js           item resource -> numbers the game shows about it: enchantment, requirements,
+//                          attack of its first ability, effects while equipped and on use
+//   spellStats.js          spell resource -> range, casting time and effects of its first ability
 //   creatureNames.<id>.js  string reference -> creature name, one file per game
 // Items and spells of all the games are merged; when two games define the same resource the first one
 // listed wins. String references differ between games, hence one creature table each.
-// Only names and numbers are extracted, no descriptions or images. The editor loads these tables on demand.
+// Only names and numbers are extracted: no descriptions and no images. The editor loads these tables on demand.
 import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, writeFileSync} from 'node:fs'
 import {basename, dirname, extname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {opcodes} from '../public/src/data/opcodes.js'
 
 const TYPE_ITM = 0x3ed
 const TYPE_SPL = 0x3ee
@@ -137,6 +141,49 @@ function* readResources(gameDir, types) {
 
 const items = {}
 const spells = {}
+const itemStats = {}
+const spellStats = {}
+
+const FEATURE_SIZE = 48
+
+// Effects that only change how things look or sound, or that are plumbing for scripts, say nothing a player
+// would read in the stats of an item or spell: they are left out.
+const HIDDEN_EFFECT_KINDS = ['Colour', 'Graphics', 'Text', 'Script', 'Overlay', 'Empty', 'Button', 'Animation', 'Removal']
+const HIDDEN_EFFECTS = new Set([61, 174, 206, 328])
+const isShownEffect = opcode => !HIDDEN_EFFECTS.has(opcode)
+    && !HIDDEN_EFFECT_KINDS.some(kind => opcodes[opcode]?.startsWith(`${kind}:`))
+
+/** Drops the zeros (and empty texts) at the end of a list, to keep the generated files small. */
+function trim(values) {
+    const result = [...values]
+    while (result.length && (result.at(-1) === 0 || result.at(-1) === '')) {
+        result.pop()
+    }
+    return result
+}
+
+/**
+ * Effects ("feature blocks") of an item or spell, as [opcode, parameter 1, parameter 2, dice thrown, dice size, resource].
+ * @param {number} table Offset of the feature block table
+ */
+function readEffects(data, table, index, count) {
+    const effects = []
+    for (let i = index; i < index + count && table + (i + 1) * FEATURE_SIZE <= data.length; i++) {
+        const effect = table + i * FEATURE_SIZE
+        if (!isShownEffect(data.readUInt16LE(effect))) {
+            continue
+        }
+        effects.push(trim([
+            data.readUInt16LE(effect),
+            data.readInt32LE(effect + 0x04),
+            data.readUInt32LE(effect + 0x08),
+            data.readUInt32LE(effect + 0x1c),
+            data.readUInt32LE(effect + 0x20),
+            ascii(data, effect + 0x14, 8).toUpperCase(),
+        ]))
+    }
+    return effects
+}
 const creatureNames = {} // game id -> table
 
 for (const [id, gameDir] of games) {
@@ -162,10 +209,39 @@ for (const [id, gameDir] of games) {
                 charges.pop()
             }
             items[name] = [itemName, data.readUInt16LE(0x1c), data.readUInt16LE(0x38), data.readUInt32LE(0x34), data.readUInt32LE(0x4c), ...charges]
+
+            const features = data.readUInt32LE(0x6a)
+            const stats = {
+                enchantment: data.readUInt32LE(0x60),
+                flags: data.readUInt32LE(0x18),
+                lore: data.readUInt16LE(0x42),
+                proficiency: data.readUInt8(0x31),
+                // Minimum level, strength, strength bonus, intelligence, dexterity, wisdom, constitution, charisma
+                requires: trim([data.readUInt16LE(0x24), data.readUInt8(0x26), data.readUInt8(0x28), data.readUInt8(0x2a),
+                    data.readUInt8(0x2c), data.readUInt8(0x2e), data.readUInt8(0x30), data.readUInt8(0x32)]),
+                equipped: readEffects(data, features, data.readUInt16LE(0x6e), data.readUInt16LE(0x70)),
+            }
+            if (abilityCount > 0 && abilitiesOffset + 56 <= data.length) {
+                const ability = abilitiesOffset
+                // Attack type, range, speed factor, THAC0 bonus, dice thrown, dice size, damage bonus, damage type
+                stats.attack = [data.readUInt8(ability), data.readUInt16LE(ability + 0x0e), data.readUInt8(ability + 0x12),
+                    data.readInt16LE(ability + 0x14), data.readUInt8(ability + 0x18), data.readUInt8(ability + 0x16),
+                    data.readInt16LE(ability + 0x1a), data.readUInt16LE(ability + 0x1c)]
+                stats.onUse = readEffects(data, features, data.readUInt16LE(ability + 0x20), data.readUInt16LE(ability + 0x1e))
+            }
+            itemStats[name] = Object.fromEntries(Object.entries(stats).filter(([, value]) => Array.isArray(value) ? value.length : value))
         } else if (type === TYPE_SPL && signature === 'SPL V1  ') {
             const spellName = nameOf(data.readUInt32LE(0x08))
             if (spellName && !Object.hasOwn(spells, name)) {
                 spells[name] = [spellName, data.readUInt16LE(0x1c), data.readUInt32LE(0x34), data.readUInt8(0x25)]
+                const abilities = data.readUInt32LE(0x64)
+                if (data.readUInt16LE(0x68) > 0 && abilities + 40 <= data.length) {
+                    spellStats[name] = {
+                        range: data.readUInt16LE(abilities + 0x0e),
+                        castingTime: data.readUInt16LE(abilities + 0x12),
+                        effects: readEffects(data, data.readUInt32LE(0x6a), data.readUInt16LE(abilities + 0x20), data.readUInt16LE(abilities + 0x1e)),
+                    }
+                }
             }
         } else if (type === TYPE_CRE && signature === 'CRE V1.0') {
             for (const offset of [0x08, 0x0c]) {
@@ -199,6 +275,8 @@ function write(file, exportName, comment, table, key = name => JSON.stringify(na
 mkdirSync(outDir, {recursive: true})
 write('items.js', 'items', 'Item resource -> [name, item type, maximum stack, price, weight, charges of each ability...]', items)
 write('spells.js', 'spells', 'Spell resource -> [name, spell type (1 wizard, 2 priest, 4 innate), level, school]', spells)
+write('itemStats.js', 'itemStats', 'Item resource -> {enchantment, flags, lore, proficiency, requires, attack, equipped, onUse} (see tools/extract-game-data.mjs)', itemStats)
+write('spellStats.js', 'spellStats', 'Spell resource -> {range, castingTime, effects} of its first ability', spellStats)
 for (const [id] of games) {
     write(`creatureNames.${id}.js`, 'creatureNames', `String reference -> creature name (${id})`, creatureNames[id], name => name)
 }

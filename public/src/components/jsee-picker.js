@@ -1,8 +1,5 @@
-import {getGame, onGameChange} from '../lib/gameFolder.js'
-
 const MAX_RESULTS = 400
 const ALL = '' // Value of the "All" category
-const ICON_SCALE = 2
 
 const escapeHtml = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 
@@ -10,9 +7,9 @@ const escapeHtml = text => String(text).replace(/[&<>"']/g, char => `&#${char.ch
  * Opens the picker and resolves with the chosen resource name, or null when it is cancelled.
  *
  * @param {Object} options
- * @param {'item'|'spell'} options.kind What is being picked: decides what the game is asked for the preview
  * @param {string} options.title
- * @param {{resource: string, name: string, category: string, facts: [string, string][]}[]} options.entries
+ * @param {Object[]} options.entries What can be picked: {resource, name, category, icon, describe}, where `icon`
+ *     is SVG markup and `describe()` returns {facts: [label, value][], sections: {title, lines}[]} for the preview
  * @param {{group?: string, categories: string[]}[]} options.categories Categories to offer, in order
  * @param {string} [options.category] Category to start in; all of them by default
  * @param {string} [options.selected] Resource to start on
@@ -29,8 +26,7 @@ export function pick(options) {
 
 /**
  * <jsee-picker> is the dialog behind pick(): categories on the left, a searchable list in the middle and
- * a preview of the selection on the right. Names and numbers come with the editor; the icon and the
- * description are read from the user's own game folder, when they have pointed the editor at it.
+ * a preview of the selection on the right, built from the facts each entry carries.
  */
 export class JseePicker extends HTMLElement {
     #options = null
@@ -39,7 +35,6 @@ export class JseePicker extends HTMLElement {
     #selected = ''
     #visible = []
     #refs = {}
-    #previewToken = 0
 
     connectedCallback() {
         if (this.#refs.dialog) {
@@ -121,12 +116,9 @@ export class JseePicker extends HTMLElement {
                 this.#finish(this.#result())
             } else if (role === 'cancel' || event.target === dialog) {
                 this.#finish(null)
-            } else if (role === 'game-folder') {
-                document.dispatchEvent(new CustomEvent('choosegamefolder'))
             }
         })
         dialog.addEventListener('close', () => this.#finish(null)) // Escape
-        onGameChange(() => this.#renderPreview())
     }
 
     /** @returns {Promise<string|null>} See pick() */
@@ -180,7 +172,7 @@ export class JseePicker extends HTMLElement {
         this.#refs.list.innerHTML = this.#visible.map(entry => `
             <li role="option" data-resource="${escapeHtml(entry.resource)}" aria-selected="${entry.resource === this.#selected}"
                 class="${entry.resource === this.#selected ? 'selected' : ''}">
-                <span>${escapeHtml(entry.name)}</span><span class="picker-resource">${escapeHtml(entry.resource)}</span>
+                ${entry.icon ?? ''}<span class="picker-entry-name">${escapeHtml(entry.name)}</span><span class="picker-resource">${escapeHtml(entry.resource)}</span>
             </li>`).join('')
         this.#refs.count.textContent = matches.length > MAX_RESULTS
             ? `Showing ${MAX_RESULTS} of ${matches.length}: search to narrow them down`
@@ -200,7 +192,7 @@ export class JseePicker extends HTMLElement {
         this.#renderPreview()
     }
 
-    async #renderPreview() {
+    #renderPreview() {
         const {preview} = this.#refs
         if (!this.#options) {
             return
@@ -210,47 +202,23 @@ export class JseePicker extends HTMLElement {
             preview.innerHTML = '<p class="picker-hint">Select an entry to see its details.</p>'
             return
         }
-        const game = getGame()
-        const facts = entry.facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('')
+        const {facts, sections = []} = entry.describe()
         preview.innerHTML = `
             <div class="picker-heading">
-                <canvas class="picker-icon" width="32" height="32" hidden></canvas>
+                <div class="picker-icon">${entry.icon ?? ''}</div>
                 <div>
                     <div class="picker-name">${escapeHtml(entry.name)}</div>
                     <div class="picker-resource">${escapeHtml(entry.resource)}</div>
                 </div>
             </div>
-            <dl class="picker-facts">${facts}</dl>
-            <div class="picker-description sunken-panel">${game
-                ? '<p class="picker-hint">Loading…</p>'
-                : `<p class="picker-hint">Icons and descriptions are read from your own copy of the game.</p>
-                   <p><button data-role="game-folder">Choose Game Folder…</button></p>`}</div>`
-        if (!game) {
-            return
-        }
-
-        // Selections can change faster than the game files are read: only the latest one is shown.
-        const token = ++this.#previewToken
-        const details = await (this.#options.kind === 'spell' ? game.spell(entry.resource) : game.item(entry.resource))
-        if (token !== this.#previewToken) {
-            return
-        }
-        const description = preview.querySelector('.picker-description')
-        if (!details) {
-            description.innerHTML = '<p class="picker-hint">The connected game does not have this one.</p>'
-            return
-        }
-        description.textContent = details.description || 'No description.'
-        if (details.icon) {
-            const canvas = preview.querySelector('.picker-icon')
-            const {width, height, data} = details.icon
-            canvas.width = width
-            canvas.height = height
-            canvas.style.width = `${width * ICON_SCALE}px`
-            canvas.style.height = `${height * ICON_SCALE}px`
-            canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0)
-            canvas.hidden = false
-        }
+            <div class="picker-details sunken-panel">
+                <dl class="picker-facts">
+                    ${facts.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join('')}
+                </dl>
+                ${sections.map(({title, lines}) => `
+                    <h3>${escapeHtml(title)}</h3>
+                    <ul>${lines.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul>`).join('')}
+            </div>`
     }
 }
 
