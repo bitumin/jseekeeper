@@ -39,13 +39,21 @@ const dot = (x, y, radius, fill) => `<circle cx="${x}" cy="${y}" r="${radius}" f
 const line = (path, stroke, width = 1) => `<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`
 const shape = (path, fill) => `<path d="${path}" fill="${fill}"/>`
 
-/** A stable number for a text: the same resource always gets the same variations. */
+/**
+ * A stable number for a text: the same resource always gets the same variations. The bits are mixed well,
+ * so names that differ in one character (RING06, RING07) still get unrelated colours.
+ */
 function hash(text) {
-    let value = 5381
+    let value = 2166136261
     for (const char of String(text)) {
-        value = (value * 33 + char.charCodeAt(0)) >>> 0
+        value = Math.imul(value ^ char.charCodeAt(0), 16777619)
     }
-    return value
+    value ^= value >>> 16
+    value = Math.imul(value, 0x85ebca6b)
+    value ^= value >>> 13
+    value = Math.imul(value, 0xc2b2ae35)
+    value ^= value >>> 16
+    return value >>> 0
 }
 const pick = (list, seed) => list[seed % list.length]
 
