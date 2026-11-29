@@ -430,6 +430,16 @@ jsee-menubar {
 
 /* --- Fields --- */
 
+/* The pixel font is not smoothed. When a box lands on a fraction of a pixel (table columns and grid tracks
+   often do), the first column of its first character falls just outside the box and is cut off: a "0" reads
+   as ")". Starting the text one pixel further in keeps it whole; the padding gives that pixel back. */
+input[type="text"],
+input[type="search"],
+select {
+    padding-left: 3px;
+    text-indent: 1px;
+}
+
 .field-grid {
     display: grid;
     grid-template-columns: repeat(var(--columns, 1), max-content);
@@ -602,7 +612,7 @@ jsee-records {
 
 .records-panel td:last-child {
     width: 1%;
-    padding: 0 2px;
+    padding: 0 5px;
     text-align: center;
 }
 
@@ -612,10 +622,27 @@ jsee-records {
     text-overflow: ellipsis;
 }
 
+/* The remove button of a row: a small square with a crisp cross, like the close button of a window. */
 .record-remove {
+    display: block;
+    width: 16px;
     min-width: 0;
+    height: 14px;
     min-height: 0;
-    padding: 0 6px;
+    margin: 0 auto;
+    padding: 0;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg width='8' height='7' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h2v1h1v1h2V1h1V0h2v1H7v1H6v1H5v1h1v1h1v1h1v1H6V6H5V5H3v1H2v1H0V6h1V5h1V4h1V3H2V2H1V1H0z' fill='%23000'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    font-size: 0; /* The cross is drawn, the "x" character is only there for readers without styles. */
+}
+
+.record-remove:active {
+    background-position: calc(50% + 1px) calc(50% + 1px);
+}
+
+.record-remove:hover {
+    background-color: #d8d8d8;
 }
 
 .records-note {
