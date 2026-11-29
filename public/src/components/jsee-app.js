@@ -33,7 +33,8 @@ const JOURNAL_TABLE = {
 }
 
 const SOURCE_URL = 'https://github.com/bitumin/jseekeeper'
-const SMALL_SCREEN_WIDTH = 940 // Below this the character window does not fit, so it opens maximized.
+const WINDOW_WIDTH = 900 // Width the character and game windows are designed for.
+const MIN_WINDOW_WIDTH = 320
 
 /**
  * <jsee-app version="1.2.3"> is the application shell: a full-viewport frame with a menu bar, a toolbar,
@@ -98,6 +99,7 @@ export class JseeApp extends HTMLElement {
         this.#refs.character = this.querySelector('jsee-character')
         document.documentElement.classList.add('jsee-running')
         this.#adoptAbout()
+        this.#refs.welcome.place({width: Math.max(260, Math.min(400, this.#refs.workspace.clientWidth - 32))})
         this.#refs.welcome.activate()
         this.#refs.version.textContent = this.getAttribute('version') ?? ''
         this.#refs.variables.config = VARIABLES_TABLE
@@ -281,16 +283,17 @@ export class JseeApp extends HTMLElement {
         }
         welcome.close()
         const {clientWidth, clientHeight} = workspace
+        // A window never starts wider than the workspace: on a narrow screen its content scrolls inside it,
+        // instead of the window and the workspace each growing a scrollbar of their own.
+        const fit = x => Math.max(MIN_WINDOW_WIDTH, Math.min(WINDOW_WIDTH, clientWidth - x - 8))
         character.hidden = false
         game.hidden = false
+        character.place({width: fit(8)})
         if (clientHeight >= 700) {
             // Room for both: the game window takes what is left under the character.
-            game.place({height: Math.min(360, clientHeight - 460 - 34)})
+            game.place({width: fit(8), height: Math.min(360, clientHeight - 460 - 34)})
         } else {
-            game.place({x: 34, y: 34, height: Math.max(240, Math.min(320, clientHeight - 80))})
-        }
-        if (clientWidth < SMALL_SCREEN_WIDTH) {
-            character.maximize()
+            game.place({x: 34, y: 34, width: fit(34), height: Math.max(240, Math.min(320, clientHeight - 80))})
         }
         character.activate()
     }

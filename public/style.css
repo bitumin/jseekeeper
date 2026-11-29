@@ -346,7 +346,9 @@ jsee-menubar {
     gap: 8px;
     min-width: 870px;
     height: 100%;
-    min-height: 400px;
+    /* Leaves room for a horizontal scrollbar in a window of the default height, so a narrow window does
+       not grow a vertical one as well. */
+    min-height: 392px;
     padding: 8px;
 }
 
