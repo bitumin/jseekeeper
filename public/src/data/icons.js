@@ -101,11 +101,12 @@ function paletteOf(resource, stats = {}) {
 }
 
 /** A metal part, with the glow of the item around it. */
-const metal = (p, points, colour = p.metal) =>
-    (p.glow ? `<polygon points="${points}" fill="${p.glow}" stroke="${p.glow}" stroke-width="1.6" stroke-linejoin="round"/>` : '') + poly(points, colour)
-const metalPath = (p, path, colour = p.metal) =>
-    (p.glow ? `<path d="${path}" fill="${p.glow}" stroke="${p.glow}" stroke-width="1.6" stroke-linejoin="round"/>` : '') + shape(path, colour)
-const metalDot = (p, x, y, radius, colour = p.metal) => (p.glow ? dot(x, y, radius + 0.8, p.glow) : '') + dot(x, y, radius, colour)
+const GLOW = 1.2 // Width of the outline; slim shapes take a thinner one, or the glow is all one sees.
+const metal = (p, points, colour = p.metal, width = GLOW) =>
+    (p.glow ? `<polygon points="${points}" fill="${p.glow}" stroke="${p.glow}" stroke-width="${width}" stroke-linejoin="round"/>` : '') + poly(points, colour)
+const metalPath = (p, path, colour = p.metal, width = GLOW) =>
+    (p.glow ? `<path d="${path}" fill="${p.glow}" stroke="${p.glow}" stroke-width="${width}" stroke-linejoin="round"/>` : '') + shape(path, colour)
+const metalDot = (p, x, y, radius, colour = p.metal) => (p.glow ? dot(x, y, radius + 0.6, p.glow) : '') + dot(x, y, radius, colour)
 
 // Weapons point from the grip at the bottom left to the tip at the top right.
 const shaft = p => poly('1,14 2,15 14,3 13,2', p.wood)
@@ -130,7 +131,7 @@ const SWORD_OF_PROFICIENCY = {89: 'bastard', 90: 'long', 91: 'short', 93: 'great
 const ITEM_ICONS = {
     'Large swords': (p, stats) => (SWORDS[SWORD_OF_PROFICIENCY[stats.proficiency]] ?? (stats.flags & 0x02 ? SWORDS.great : SWORDS.long))(p),
     'Small swords': (p, stats) => (SWORDS[SWORD_OF_PROFICIENCY[stats.proficiency]] ?? SWORDS.short)(p),
-    'Daggers': p => (p.variant ? metal(p, '8,6 12,4 10,8 7,11 5,9') : metal(p, '9,5 11,5 11,7 7,11 5,9'))
+    'Daggers': p => (p.variant ? metal(p, '8,6 12,4 10,8 7,11 5,9', p.metal, 0.8) : metal(p, '9,5 11,5 11,7 7,11 5,9', p.metal, 0.8))
         + poly('3,9 4,8 8,12 7,13', p.guard) + poly('3,12 4,13 3,14 2,13', p.grip),
     'Axes': p => shaft(p) + (p.variant
         ? metal(p, '8,2 13,0 16,3 14,8 11,5') + metal(p, '5,7 7,5 9,7 8,10')
@@ -145,9 +146,19 @@ const ITEM_ICONS = {
         + poly('3,12 4,13 5,12 4,11', p.guard) + poly('11,4 12,5 13,4 12,3', p.guard) + (p.variant ? dot(14.5, 1.5, 1.5, p.gem) : ''),
     'Spears': p => shaft(p) + metal(p, '16,0 10,2 14,6') + line('M15 1L12 4', WHITE, 0.6) + (p.variant ? poly('9,5 11,7 10,8 8,6', p.accent) : ''),
     'Halberds': p => shaft(p) + metal(p, '16,0 12,1 15,4') + metal(p, '7,5 10,1 12,3 13,6 10,8') + line('M10 2L12 4', WHITE, 0.6),
-    'Bows': (p, stats) => (p.glow ? line('M5 1Q15 8 5 15', p.glow, 3) : '')
-        + line(stats.proficiency === 105 ? 'M6 3Q13 8 6 13' : 'M5 1Q15 8 5 15', p.wood, 1.6)
-        + line(stats.proficiency === 105 ? 'M6 3V13' : 'M5 1V15', PARCHMENT, 0.6) + line('M5.5 8H13', STEEL_DARK, 0.6) + rect(9.5, 7, 1.5, 2, p.grip),
+    'Bows': (p, stats) => {
+        // Short bows are smaller; some bows are recurved; limb tips, grip and wood change from bow to bow.
+        const isShort = stats.proficiency === 105
+        const [top, bottom] = isShort ? [3, 13] : [1, 15]
+        const limb = p.variant
+            ? `M5 ${top}Q9 ${top + 1} 11 ${(top + 8) / 2 + 1}Q12.5 8 11 ${(bottom + 8) / 2 - 1}Q9 ${bottom - 1} 5 ${bottom}`
+            : `M5 ${top}Q${isShort ? 13 : 15} 8 5 ${bottom}`
+        return (p.glow ? line(limb, p.glow, 2.4) : '') + line(limb, p.wood, 1.5)
+            + line(`M5 ${top}V${bottom}`, PARCHMENT, 0.6)
+            + dot(5, top, 0.9, p.accent) + dot(5, bottom, 0.9, p.accent)
+            + rect(p.variant ? 10.6 : (isShort ? 8.2 : 9.2), 7, 1.6, 2, p.grip)
+            + ((hash(p.wood + p.accent + p.grip) & 1) ? line('M5.5 8H13.5', STEEL_DARK, 0.6) + poly('15,8 13,7 13,9', p.metal) : '')
+    },
     'Crossbows': p => rect(7, 3, 2, 12, p.wood) + (p.glow ? line('M2 7Q8 0 14 7', p.glow, 3) : '') + line('M2 7Q8 0 14 7', LEATHER, 1.5) + line('M2 7H14', PARCHMENT, 0.6) + rect(7.5, 1, 1, 6, p.metal),
     'Slings': p => line('M3 1Q5 13 8 13Q11 13 13 1', LEATHER, 1.2) + poly('5,11 11,11 10,14 6,14', p.wood) + metalDot(p, 8, 11, 1.7, STEEL_DARK),
     'Darts': p => line('M3 13L11 5', p.wood, 1.2) + metal(p, '15,1 9,4 12,7') + poly('1,12 4,12 4,15 1,15', p.accent),
@@ -203,20 +214,26 @@ const SCHOOL_COLOURS = {
     0: '#6f7680', 1: BLUE, 2: GREEN, 3: '#2f9c9c', 4: '#c44d8f', 5: PURPLE, 6: '#b8382b', 7: '#4a4f57', 8: '#c97a22', 9: '#6f7680',
 }
 
-// Effect opcodes behind each symbol, in order of preference (damage is handled apart: its symbol is its element).
-const MOTIFS = [
-    ['skull', [13, 55, 209, 238, 134, 216, 211, 213]],
-    ['cross', [17, 11, 79, 75, 77, 81, 32, 43, 2, 46, 48, 4, 98, 18]],
-    ['paw', [67, 127, 151]],
-    ['blade', [111, 122]],
-    ['spiral', [5, 128, 175, 109, 39, 45, 24, 74, 38, 40, 76, 3, 60]],
-    ['hidden', [20, 119, 159, 65, 69]],
-    ['shield', [0, 33, 34, 35, 36, 37, 166, 218, 314, 101, 102, 201, 200, 197, 83, 153, 155, 156, 27, 28, 29, 30, 31, 84, 85, 86, 87, 88, 89, 120, 204, 318, 324]],
-    ['rise', [16, 317, 44, 6, 10, 15, 19, 49, 54, 1, 22, 129, 130, 131, 132, 250, 233, 248]],
-    ['eye', [115, 116, 117, 63]],
-    ['gate', [124]],
-    ['dispel', [58, 172, 321, 230, 220, 221]],
-]
+// Effect opcodes behind each symbol. Damage is handled apart: its symbol is its element.
+const MOTIFS = {
+    skull: [13, 55, 209, 238, 134, 216, 211, 213],
+    cross: [17, 11, 79, 75, 77, 81, 32, 43, 2, 46, 48, 4, 98, 18],
+    paw: [67, 127, 151],
+    blade: [111, 122],
+    spiral: [5, 128, 175, 109, 185, 39, 217, 45, 210, 24, 74, 38, 40, 76, 80, 3, 60, 154, 157, 158],
+    hidden: [20, 119, 159, 65, 69],
+    eye: [115, 116, 117, 63],
+    gate: [124],
+    key: [125],
+    dispel: [58, 172, 321, 230, 220, 221],
+    shield: [0, 33, 34, 35, 36, 37, 166, 218, 314, 101, 102, 201, 200, 197, 83, 153, 155, 156, 27, 28, 29, 30, 31, 84, 85, 86, 87, 88, 89, 120, 204],
+    rise: [16, 317, 44, 6, 10, 15, 19, 49, 54, 1, 22, 129, 130, 131, 132, 250, 233, 248, 59, 90, 91, 92, 275, 276, 277],
+}
+const MOTIF_OF_OPCODE = new Map(Object.entries(MOTIFS).flatMap(([motif, opcodes]) => opcodes.map(opcode => [opcode, motif])))
+// Protections and bonuses come with all sorts of spells: they only decide the symbol when nothing else does.
+const GENERIC_MOTIFS = new Set(['shield', 'rise'])
+// What a spell of each school most likely does, for the ones whose effects say nothing we can draw.
+const SCHOOL_MOTIFS = {1: 'shield', 2: 'paw', 3: 'eye', 4: 'spiral', 5: 'hidden', 6: 'magic', 7: 'skull', 8: 'rise'}
 
 const GLYPHS = {
     fire: c => shape('M8 2.5Q12.5 6.5 11 10.5Q10 13.5 8 13.5Q6 13.5 5 10.5Q4.4 8.6 6 7Q6.2 9 7.4 9Q6.6 5.6 8 2.5Z', c) + dot(8, 11.2, 1.3, WHITE),
@@ -236,12 +253,18 @@ const GLYPHS = {
     rise: c => poly('8,2.5 12.5,7.5 9.6,7.5 9.6,13.5 6.4,13.5 6.4,7.5 3.5,7.5', c),
     eye: c => shape('M2.5 8Q8 2.5 13.5 8Q8 13.5 2.5 8Z', c) + dot(8, 8, 2.1, INK) + dot(8, 8, 0.8, c),
     gate: c => `<circle cx="8" cy="8" r="4.2" fill="none" stroke="${c}" stroke-width="1.4"/>` + dot(8, 8, 1.6, c),
+    key: c => `<circle cx="5.6" cy="5.6" r="2.4" fill="none" stroke="${c}" stroke-width="1.4"/>` + line('M7.4 7.4L12.6 12.6M10.4 10.4L12 8.8M12 12L13.4 10.6', c, 1.3),
     dispel: c => line('M4 4L12 12M12 4L4 12', c, 1.6) + `<circle cx="8" cy="8" r="5" fill="none" stroke="${c}" stroke-width="0.8"/>`,
     star: c => poly('8,3 9.4,6.4 13,6.6 10.2,9 11.2,12.6 8,10.6 4.8,12.6 5.8,9 3,6.6 6.6,6.4', c),
 }
 
-/** Which symbol stands for a spell, and in which colour, from its effects. */
-function motifOf(effects = []) {
+/**
+ * Which symbol stands for a spell, and in which colour. The effects are read in order, as the first ones
+ * are what the spell is about: damage shows its element, otherwise the first effect with a symbol of its own
+ * wins, then a protection or a bonus, and failing all that the school decides.
+ */
+function motifOf(effects = [], school = 0) {
+    let generic = null
     for (const [opcode, , modifier = 0] of effects) {
         if (opcode === 12) {
             const element = DAMAGE_ELEMENTS[modifier >>> 16] ?? 'physical'
@@ -250,10 +273,14 @@ function motifOf(effects = []) {
         if (opcode === 25) {
             return ['poison', ELEMENTS.poison]
         }
+        const motif = MOTIF_OF_OPCODE.get(opcode)
+        if (motif && !GENERIC_MOTIFS.has(motif)) {
+            return [motif, WHITE]
+        }
+        generic ??= motif
     }
-    const opcodes = new Set(effects.map(([opcode]) => opcode))
-    const found = MOTIFS.find(([, list]) => list.some(opcode => opcodes.has(opcode)))
-    return [found?.[0] ?? 'star', WHITE]
+    const motif = generic ?? SCHOOL_MOTIFS[school] ?? 'star'
+    return [motif, motif === 'magic' ? ELEMENTS.magic : WHITE]
 }
 
 // Small marks in the corners of the tablet: they tell apart spells that share a symbol.
@@ -300,7 +327,7 @@ export function spellIcon(resource, spell, stats = {}, size = 32) {
     const seed = hash(resource)
     const [name = 'Spell', , level = 0, school = 0] = spell ?? []
     const colour = SCHOOL_COLOURS[school] ?? SCHOOL_COLOURS[0]
-    const [motif, glyphColour] = motifOf(stats.effects)
+    const [motif, glyphColour] = motifOf(stats.effects, school)
     const pips = Array.from({length: Math.min(9, Math.max(0, level))}, (_, i) => rect(3.5 + i, 13.6, 0.7, 0.9, WHITE)).join('')
     const drawing = `<rect x="1" y="1" width="14" height="14" rx="2" fill="${colour}"/>`
         + `<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.4" fill="${shade(colour, seed % 3 === 0 ? -0.45 : -0.3)}"/>`

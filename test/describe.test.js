@@ -107,6 +107,14 @@ test('spell icons show what the spell does', () => {
     assert.doesNotMatch(heal, /#ff8a1f/)
     assert.notEqual(fireball, heal)
     assert.equal(fireball, spellIcon('SPELLA', ['Test Ball', 1, 3, 6], {effects: [[12, 0, 8 << 16, 5, 6]]}))
+    // The symbol comes from the main effect: a protection or bonus only decides when nothing else does,
+    // and the school decides when the effects say nothing.
+    const symbol = (effects, school = 0) => spellIcon('SAME', ['Any', 1, 1, school], {effects})
+    assert.equal(symbol([[0, 3], [33, 2], [65]]), symbol([[65]]), 'a blur with armor bonuses is drawn as a blur')
+    assert.notEqual(symbol([[0, 3], [33, 2]]), symbol([[65]]))
+    assert.equal(symbol([[177], [177]], 2), symbol([[67]], 2), 'an indirect conjuration is drawn as a summoning')
+    assert.notEqual(symbol([[125]]), symbol([[0, 1]]), 'unlocking has its own symbol')
+
     const pips = svg => (svg.match(/ width="0.7" height="0.9"/g) ?? []).length
     assert.deepEqual([pips(fireball), pips(heal), pips(unknown)], [3, 1, 9], 'one pip per spell level')
     for (const school of Object.keys(SPELL_SCHOOLS)) {

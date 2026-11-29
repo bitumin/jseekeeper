@@ -148,7 +148,7 @@ const FEATURE_SIZE = 48
 
 // Effects that only change how things look or sound, or that are plumbing for scripts, say nothing a player
 // would read in the stats of an item or spell: they are left out.
-const HIDDEN_EFFECT_KINDS = ['Colour', 'Graphics', 'Text', 'Script', 'Overlay', 'Empty', 'Button', 'Animation', 'Removal']
+const HIDDEN_EFFECT_KINDS = ['Colour', 'Graphics', 'Text', 'Script', 'Empty', 'Button', 'Animation', 'Removal']
 const HIDDEN_EFFECTS = new Set([61, 174, 206, 328])
 const isShownEffect = opcode => !HIDDEN_EFFECTS.has(opcode)
     && !HIDDEN_EFFECT_KINDS.some(kind => opcodes[opcode]?.startsWith(`${kind}:`))
