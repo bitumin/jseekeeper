@@ -53,6 +53,15 @@ jsee-tabs {
     display: none !important;
 }
 
+/* A scrollbar has one arrow at each end. Depending on the system's settings the browser also offers a second
+   one next to it (down beside up, up beside down): those are never wanted here. */
+::-webkit-scrollbar-button:vertical:start:increment,
+::-webkit-scrollbar-button:vertical:end:decrement,
+::-webkit-scrollbar-button:horizontal:start:increment,
+::-webkit-scrollbar-button:horizontal:end:decrement {
+    display: none;
+}
+
 /* --- Application frame --- */
 
 .title-bar {
