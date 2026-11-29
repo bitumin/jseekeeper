@@ -23,6 +23,7 @@ export class JseeSpells extends HTMLElement {
     #character = 0
     #type = 1
     #spells = {}
+    #stats = {} // What spells do: shapes their icons and feeds the picker's preview
     #message = ''
     #wired = false
 
@@ -35,6 +36,10 @@ export class JseeSpells extends HTMLElement {
         this.addEventListener('click', event => this.#onClick(event))
         loadItemsAndSpells().then(({spells}) => {
             this.#spells = spells
+            this.refresh()
+        })
+        loadStats().then(({spellStats}) => {
+            this.#stats = spellStats
             this.refresh()
         })
     }
@@ -73,8 +78,9 @@ export class JseeSpells extends HTMLElement {
 
         const known = editor.readRecords('knownSpells', character)
             .map((spell, index) => {
-                const [name = '', , , school] = this.#spells[spell.resource.toUpperCase()] ?? []
-                return {...spell, index, name, school}
+                const resource = spell.resource.toUpperCase()
+                const known = this.#spells[resource]
+                return {...spell, index, name: known?.[0] ?? '', icon: known ? spellIcon(resource, known, this.#stats[resource], 16) : ''}
             })
             .filter(spell => spell.type === type)
             .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
@@ -82,7 +88,7 @@ export class JseeSpells extends HTMLElement {
             <tr data-index="${spell.index}" data-level="${spell.level}" data-resource="${escapeHtml(spell.resource)}">
                 <td class="record-number">${spell.level + 1}</td>
                 <td class="record-description">${escapeHtml(spell.resource)}</td>
-                <td class="record-description">${spell.name ? spellIcon(spell.school, 16) : ''} ${escapeHtml(spell.name)}</td>
+                <td class="record-description">${spell.icon} ${escapeHtml(spell.name)}</td>
                 <td class="record-stepper">
                     <button data-role="forget" aria-label="Memorize one less" title="Memorize one less">&minus;</button>
                     <span>${copies.get(`${spell.level}:${spell.resource.toUpperCase()}`) ?? 0}</span>
@@ -154,14 +160,14 @@ export class JseeSpells extends HTMLElement {
 
     async #add() {
         const {label, splTypes} = TYPES.find(type => type.id === this.#type)
-        const {spellStats} = await loadStats()
+        const spellStats = this.#stats = (await loadStats()).spellStats
         const entries = Object.entries(this.#spells)
             .filter(([, [, splType]]) => splTypes.includes(splType))
             .map(([resource, spell]) => ({
                 resource,
                 name: spell[0],
                 category: levelLabel(Math.max(1, spell[2])),
-                icon: spellIcon(spell[3], 16),
+                icon: spellIcon(resource, spell, spellStats[resource], 16),
                 describe: () => describeSpell(spell, label, spellStats[resource]),
             }))
             .sort((a, b) => a.name.localeCompare(b.name))

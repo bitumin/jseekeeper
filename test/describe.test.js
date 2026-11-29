@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {describeEffect, describeItem, describeSpell, isCursed} from '../public/src/lib/describe.js'
-import {itemIcon, itemIconNames, spellIcon} from '../public/src/data/icons.js'
+import {categoryIcon, itemIcon, itemIconNames, spellIcon} from '../public/src/data/icons.js'
 import {ITEM_CATEGORIES, SPELL_SCHOOLS} from '../public/src/data/categories.js'
 
 test('describes effects from their numbers', () => {
@@ -71,13 +71,45 @@ test('describes items and spells without stats', () => {
     assert.deepEqual(describeSpell(['Innate', 4, 0, 0], 'Innate').facts, [['Type', 'Innate'], ['Level', '1'], ['School', 'None']])
 })
 
-test('every item category and spell school has an icon', () => {
+test('every item category has a drawing', () => {
     const categories = ITEM_CATEGORIES.flatMap(group => group.categories.map(category => category.label))
     assert.deepEqual([...categories].sort(), [...itemIconNames].sort())
-    assert.match(itemIcon('Potions', 16), /^<svg class="jsee-icon"[^>]* width="16"/)
+    assert.match(categoryIcon('Potions', 16), /^<svg class="jsee-icon"[^>]* width="16"/)
     const drawing = svg => svg.replace(/ aria-label="[^"]*"/, '')
-    assert.equal(drawing(itemIcon('No such category')), drawing(itemIcon('Miscellaneous')), 'unknown categories fall back')
+    assert.equal(drawing(itemIcon('NOPE', undefined)), drawing(itemIcon('NOPE', ['Thing', 0x00, 1, 0, 0])), 'unknown items look like miscellaneous ones')
+})
+
+test('icons are drawn from what an item is and does', () => {
+    const sword = ['Test Sword', 0x14, 1, 100, 5]
+    const plain = itemIcon('SWORDA', sword, {proficiency: 90})
+    assert.equal(plain, itemIcon('SWORDA', sword, {proficiency: 90}), 'the same item always looks the same')
+    assert.notEqual(plain, itemIcon('SWORDB', sword, {proficiency: 90}), 'two items of a kind differ')
+    assert.notEqual(plain, itemIcon('SWORDA', sword, {proficiency: 95}), 'a scimitar is not drawn as a long sword')
+
+    const pips = svg => (svg.match(/r="0.85"/g) ?? []).length
+    assert.equal(pips(plain), 0)
+    assert.equal(pips(itemIcon('SWORDA', sword, {proficiency: 90, enchantment: 3})), 3)
+    assert.equal(pips(itemIcon('SWORDA', sword, {proficiency: 90, enchantment: 9})), 5, 'no more than five pips')
+
+    // Glow: fire for a flaming weapon, purple for a cursed one.
+    assert.match(itemIcon('SWORDA', sword, {proficiency: 90, onUse: [[12, 0, 8 << 16, 1, 6]]}), /#ff8a1f/)
+    assert.match(itemIcon('SWORDA', sword, {proficiency: 90, flags: 0x10}), /#8e2fa8/)
+    assert.doesNotMatch(plain, /#ff8a1f|#8e2fa8/)
+    // Material: silver is brighter than steel.
+    assert.match(itemIcon('SWORDA', sword, {proficiency: 90, flags: 0x100}), /#f2f6fa/)
+})
+
+test('spell icons show what the spell does', () => {
+    const fireball = spellIcon('SPELLA', ['Test Ball', 1, 3, 6], {effects: [[12, 0, 8 << 16, 5, 6]]})
+    const heal = spellIcon('SPELLB', ['Test Cure', 2, 1, 7], {effects: [[17, 8]]})
+    const unknown = spellIcon('SPELLC', ['Test Thing', 1, 9, 0])
+    assert.match(fireball, /#ff8a1f/, 'fire damage is drawn in the colour of fire')
+    assert.doesNotMatch(heal, /#ff8a1f/)
+    assert.notEqual(fireball, heal)
+    assert.equal(fireball, spellIcon('SPELLA', ['Test Ball', 1, 3, 6], {effects: [[12, 0, 8 << 16, 5, 6]]}))
+    const pips = svg => (svg.match(/ width="0.7" height="0.9"/g) ?? []).length
+    assert.deepEqual([pips(fireball), pips(heal), pips(unknown)], [3, 1, 9], 'one pip per spell level')
     for (const school of Object.keys(SPELL_SCHOOLS)) {
-        assert.notEqual(spellIcon(Number(school)), Number(school) === 0 ? '' : spellIcon(0), `school ${school}`)
+        assert.match(spellIcon('X', ['Any', 1, 1, Number(school)]), /^<svg class="jsee-icon"/)
     }
 })

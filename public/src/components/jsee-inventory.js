@@ -53,7 +53,10 @@ export class JseeInventory extends HTMLElement {
                     resource,
                     name: item[0],
                     category: itemCategoryOf(item[1]),
-                    icon: itemIcon(itemCategoryOf(item[1]), 16),
+                    // Read when shown: the stats (material, effects) that shape the icon may arrive later.
+                    get icon() {
+                        return itemIcon(resource, item, stats()[resource], 16)
+                    },
                     get warning() {
                         return isCursed(stats()[resource]) ? 'Cursed' : ''
                     },
@@ -90,7 +93,7 @@ export class JseeInventory extends HTMLElement {
             const resource = item?.resource ?? ''
             const known = item && this.#items[resource.toUpperCase()]
             const cursed = isCursed(this.#stats[resource.toUpperCase()]) ? ' <span class="item-warning">Cursed</span>' : ''
-            const name = known ? `${itemIcon(itemCategoryOf(known[1]), 16)} ${escapeHtml(known[0])}${cursed}` : ''
+            const name = known ? `${itemIcon(resource.toUpperCase(), known, this.#stats[resource.toUpperCase()], 16)} ${escapeHtml(known[0])}${cursed}` : ''
             const number = field => `<td><input data-column="${field}" type="text" inputmode="numeric" autocomplete="off"
                                                 aria-label="${field} of ${SLOT_NAMES[slot]}" value="${item ? item[field] : ''}"${item ? '' : ' disabled'}></td>`
             return `<tr data-slot="${slot}"${item ? '' : ' class="empty-slot"'}>
