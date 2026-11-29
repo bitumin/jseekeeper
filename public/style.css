@@ -581,6 +581,12 @@ jsee-records {
     background: #fff;
 }
 
+/* The header row stays in place while the rows scroll under it. Dropdowns are positioned boxes too, and
+   would be painted over it without this. */
+.records-panel thead th {
+    z-index: 2;
+}
+
 /* Cells look like a grid control: flat editors separated by lines, highlighted while edited. */
 .records-panel td {
     padding: 0;
