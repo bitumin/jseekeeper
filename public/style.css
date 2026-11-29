@@ -857,6 +857,27 @@ jsee-spells {
     text-align: center;
 }
 
+/* A check box on its own in a cell sits in the middle of it. The library draws the box to the left of the
+   text of its label; here the label has no text to show, so the box is the label. */
+.records-panel td.record-check > label {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    vertical-align: middle;
+}
+
+.records-panel td.record-check > label::before {
+    top: 0;
+    left: 0;
+    margin: 0;
+}
+
+.records-panel td.record-check > input:checked + label::after {
+    top: 3px;
+    left: 3px;
+}
+
 .records-panel td.record-number {
     padding: 0 6px;
     text-align: right;
@@ -1071,11 +1092,29 @@ li.selected > .picker-resource {
     align-items: center;
 }
 
+/* The button that opens the list to choose from: a small square with three crisp dots, drawn like the cross of
+   the remove button. */
 .record-pick > button {
+    flex: none;
+    width: 18px;
     min-width: 0;
+    height: 14px;
     min-height: 0;
     margin-right: 2px;
-    padding: 0 5px;
+    padding: 0;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg width='10' height='2' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h2v2H0zM4 0h2v2H4zM8 0h2v2H8z' fill='%23000'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center calc(50% + 2px);
+    font-size: 0; /* The dots are drawn, the "..." character is only there for readers without styles. */
+    vertical-align: middle;
+}
+
+.record-pick > button:active {
+    background-position: calc(50% + 1px) calc(50% + 3px);
+}
+
+.record-pick > button:hover {
+    background-color: #d8d8d8;
 }
 
 /* Marks cursed items wherever they are listed. */
